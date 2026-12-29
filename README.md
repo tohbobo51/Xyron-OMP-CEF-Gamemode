@@ -18,4 +18,4 @@ Gamemode **open.mp** dengan **MySQL R41-4** & dukungan **CEF** yang disesuaikan 
 1. Lihat daftar & lokasi taruh plugin (`components/pawnraknet.so`, `plugins/mysql.so`, `log-core.so`, `plugins/json.so`, `plugins/gvar.so`) di **[`PLUGINS.md`](PLUGINS.md)**.
 2. Import **`database/xyron_rp.sql`** lewat phpMyAdmin Lemehost.
 3. Edit **`mysql.ini`** sesuai kredensial database Lemehost kamu.
-4. Aktifkan auto-build **`gm.amx`**: buat file **`.github/workflows/build-gm.yml`** di GitHub lalu salin isi dari **`workflow_templates/build-gm.yml`**.
+4. File **`gamemodes/gm.amx`** otomatis dibuild di tab **Actions** & **Releases → latest** setiap ada update ke branch `main`.

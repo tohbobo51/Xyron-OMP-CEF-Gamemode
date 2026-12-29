@@ -11,7 +11,7 @@
 #include <json>
 #include <gvar>
 #include <SAMPMobileCef>
-#include <a_mysql>
+#include "../qawno/include/a_mysql.inc"
 
 // ======================== KONFIGURASI ========================
 #define SERVER_NAME         "Xyron Roleplay | Open.MP CEF"
