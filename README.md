@@ -15,7 +15,8 @@ Gamemode **open.mp** dengan **MySQL R41-4** & dukungan **CEF** yang disesuaikan 
 - **Kendaraan**: `/mv`, `/lock`, `/engine`, `/lights`, `/hood`, `/trunk`, `/bagasi`, `/veh`.
 
 ## Setup Cepat di Lemehost
-1. Lihat daftar & lokasi taruh plugin (`components/pawnraknet.so`, `plugins/mysql.so`, `log-core.so`, `plugins/json.so`, `plugins/gvar.so`) di **[`PLUGINS.md`](PLUGINS.md)**.
+Semua plugin Linux (`components/pawnraknet.so`, `plugins/mysql.so`, `log-core.so`, `plugins/json.so`, `plugins/gvar.so`) dan **`gamemodes/gm.amx`** sudah **terpasang siap pakai** di dalam repo ini!
+1. Unduh repo ini (tombol **Code → Download ZIP**), ekstrak, lalu upload isinya ke server **open.mp** Lemehost.
 2. Import **`database/xyron_rp.sql`** lewat phpMyAdmin Lemehost.
 3. Edit **`mysql.ini`** sesuai kredensial database Lemehost kamu.
 4. File **`gamemodes/gm.amx`** otomatis dibuild di tab **Actions** & **Releases → latest** setiap ada update ke branch `main`.
