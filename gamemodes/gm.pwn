@@ -1196,13 +1196,13 @@ public OnPlayerConnect(playerid)
     else
     {
         SendClientMessage(playerid, 0xEF4444FF, "[MYSQL] Database belum terhubung! Periksa mysql.ini di server.");
-        new dlgMsg[384];
-        format(dlgMsg, sizeof(dlgMsg),
-            "{FBBF24}Database MySQL belum terhubung!{FFFFFF}\n\n"
-            "1. Isi host/user/password/database Lemehost di {38BDF8}mysql.ini{FFFFFF}.\n"
-            "2. Import {38BDF8}database/xyron_rp.sql{FFFFFF} ke phpMyAdmin Lemehost.\n"
-            "3. Restart server agar dialog Daftar/Login otomatis muncul.\n\n"
-            "Klik {22C55E}Masuk Tamu{FFFFFF} untuk langsung spawn di Bandara Los Santos.");
+        new dlgMsg[400];
+        dlgMsg[0] = EOS;
+        strcat(dlgMsg, "{FBBF24}Database MySQL belum terhubung!{FFFFFF}\n\n");
+        strcat(dlgMsg, "1. Isi host/user/password/database Lemehost di {38BDF8}mysql.ini{FFFFFF}.\n");
+        strcat(dlgMsg, "2. Import {38BDF8}database/xyron_rp.sql{FFFFFF} ke phpMyAdmin Lemehost.\n");
+        strcat(dlgMsg, "3. Restart server agar dialog Daftar/Login otomatis muncul.\n\n");
+        strcat(dlgMsg, "Klik {22C55E}Masuk Tamu{FFFFFF} untuk langsung spawn di Bandara Los Santos.");
         ShowPlayerDialog(playerid, DLG_MYSQL_GUEST, DIALOG_STYLE_MSGBOX,
             "MySQL Belum Terhubung — Xyron RP", dlgMsg, "Masuk Tamu", "Keluar");
     }
