@@ -1,0 +1,31 @@
+{
+  "name": "Xyron Roleplay | Open.MP CEF",
+  "website": "https://github.com/tohbobo51/Xyron-OMP-CEF-Gamemode",
+  "language": "Indonesian",
+  "max_players": 100,
+  "password": "",
+  "announce": false,
+  "enable_query": true,
+  "network": {
+    "port": 7777,
+    "bind": "0.0.0.0"
+  },
+  "game": {
+    "map": "San Andreas",
+    "mode": "Xyron RP CEF",
+    "use_player_ped_anims": true,
+    "time": 12,
+    "weather": 1
+  },
+  "pawn": {
+    "main_scripts": [
+      "gm"
+    ],
+    "side_scripts": [],
+    "legacy_plugins": [
+      "pawnraknet",
+      "json",
+      "gvar"
+    ]
+  }
+}

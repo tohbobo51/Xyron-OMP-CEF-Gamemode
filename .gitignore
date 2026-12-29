@@ -1,0 +1,4 @@
+*.log
+server_log.txt
+scriptfiles/accounts/*.ini
+.build-deps/

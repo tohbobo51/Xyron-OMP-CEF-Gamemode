@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>HUD Server</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    width: 100%; height: 100%;
+    background: transparent !important;
+    overflow: hidden;
+    font-family: system-ui, -apple-system, Roboto, sans-serif;
+    color: #f7f4ee;
+  }
+
+  /* HUD kanan atas */
+  .hud-card {
+    position: fixed; top: 14px; right: 16px;
+    min-width: 185px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(10, 15, 22, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    pointer-events: none;
+  }
+  .money { font-size: 16px; font-weight: 800; color: #78d99c; letter-spacing: 0.3px; margin-bottom: 6px; }
+  .bar-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 10px; }
+  .bar-lbl { width: 42px; color: #9db0be; font-weight: 700; }
+  .bar-bg { flex: 1; height: 6px; border-radius: 99px; background: rgba(255,255,255,0.14); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 99px; transition: width 160ms ease; }
+  .fill-hp { background: #ef4444; }
+  .fill-armour { background: #38bdf8; }
+  .fill-eat { background: #f59e0b; }
+  .weapon-line { margin-top: 6px; font-size: 11px; color: #d4dee4; display: flex; justify-content: space-between; }
+
+  /* HUD utama memakai tampilan Android (hud.xml); sembunyikan duplikatnya */
+  .hud-card, .quick-bar { display: none !important; }
+
+  /* Tombol cepat di kiri atas */
+  .quick-bar {
+    position: fixed; top: 14px; left: 16px;
+    display: flex; gap: 8px;
+  }
+  .hud-btn {
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(242, 214, 163, 0.45);
+    background: rgba(16, 23, 30, 0.84);
+    color: #f2d6a3;
+    font-size: 12px; font-weight: 700;
+    cursor: pointer;
+  }
+  .hud-btn:active { transform: scale(0.96); }
+
+  /* Speedometer kanan bawah (muncul saat di kendaraan) */
+  .speedo {
+    position: fixed; bottom: 18px; right: 18px;
+    padding: 10px 16px;
+    border-radius: 14px;
+    background: rgba(10, 15, 22, 0.78);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    text-align: right;
+    display: none;
+    pointer-events: none;
+  }
+  .speedo.active { display: block; }
+  .speed-val { font-size: 28px; font-weight: 900; line-height: 1; color: #ffffff; }
+  .speed-unit { font-size: 10px; color: #38bdf8; letter-spacing: 1px; font-weight: 700; }
+
+  /* Panel menu interaktif */
+  .panel-backdrop {
+    position: fixed; inset: 0;
+    display: none;
+    align-items: center; justify-content: center;
+    background: rgba(5, 8, 12, 0.45);
+  }
+  .panel-backdrop.open { display: flex; }
+  .panel {
+    width: min(360px, 88vw);
+    padding: 18px;
+    border-radius: 16px;
+    background: rgba(15, 22, 30, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+  .panel h2 { font-size: 16px; margin-bottom: 6px; color: #f2d6a3; }
+  .panel p { font-size: 12px; color: #9db0be; margin-bottom: 14px; line-height: 1.4; }
+  .panel-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn-primary {
+    flex: 1; padding: 10px 12px; border: 0; border-radius: 10px;
+    background: #c98c3c; color: #070a0d; font-weight: 800; font-size: 12px;
+  }
+  .btn-close {
+    padding: 10px 14px; border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.2); background: transparent; color: #f7f4ee; font-weight: 700; font-size: 12px;
+  }
+
+  /* Toast notifikasi */
+  .toast {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    padding: 8px 14px; border-radius: 10px;
+    background: rgba(15, 22, 30, 0.92);
+    border: 1px solid rgba(120, 217, 156, 0.4);
+    font-size: 12px; color: #f7f4ee;
+    opacity: 0; pointer-events: none; transition: opacity 180ms ease;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+  <div class="quick-bar">
+    <button class="hud-btn" id="btnTest" type="button">UJI /test</button>
+    <button class="hud-btn" id="btnMenu" type="button">MENU</button>
+  </div>
+
+  <div class="hud-card" id="hudCard">
+    <div class="money" id="moneyVal">Rp 0</div>
+    <div class="bar-row"><span class="bar-lbl">DARAH</span><div class="bar-bg"><div class="bar-fill fill-hp" id="hpBar" style="width:100%"></div></div></div>
+    <div class="bar-row"><span class="bar-lbl">ROMPI</span><div class="bar-bg"><div class="bar-fill fill-armour" id="armourBar" style="width:0%"></div></div></div>
+    <div class="bar-row"><span class="bar-lbl">LAPAR</span><div class="bar-bg"><div class="bar-fill fill-eat" id="eatBar" style="width:100%"></div></div></div>
+    <div class="weapon-line"><span id="weaponLabel">Senjata #0</span><span id="ammoLabel">0</span></div>
+  </div>
+
+  <div class="speedo" id="speedo">
+    <div class="speed-val" id="speedVal">0</div>
+    <div class="speed-unit">KM/J</div>
+  </div>
+
+  <div class="panel-backdrop" id="menuBackdrop">
+    <div class="panel">
+      <h2>Menu Server</h2>
+      <p>Saat panel ini terbuka, sentuhan ditangani oleh tampilan menu. Saat ditutup, sentuhan kembali ke kontrol permainan.</p>
+      <div class="panel-actions">
+        <button class="btn-primary" id="btnSendPacket" type="button">Kirim Paket 1001</button>
+        <button class="btn-close" id="btnCloseMenu" type="button">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var bridge = window.SAMPBridge || null;
+  var toastTimer = null;
+
+  function clamp(v, min, max) {
+    v = Number(v) || 0;
+    return Math.max(min, Math.min(max, v));
+  }
+
+  function showToast(text) {
+    var el = document.getElementById('toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
+  }
+
+  function syncInteractiveRects() {
+    if (!bridge || !bridge.setInteractiveRects) return;
+    var els = [document.getElementById('btnTest'), document.getElementById('btnMenu')];
+    var rects = [];
+    for (var i = 0; i < els.length; i++) {
+      var r = els[i].getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        rects.push({ x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
+      }
+    }
+    bridge.setInteractiveRects(JSON.stringify(rects));
+  }
+
+  function setMenuOpen(open) {
+    document.getElementById('menuBackdrop').classList.toggle('open', open);
+    if (bridge && bridge.setTouchPassthrough) {
+      bridge.setTouchPassthrough(!open);
+    }
+    if (!open) syncInteractiveRects();
+  }
+
+  document.getElementById('btnTest').addEventListener('click', function () {
+    if (bridge && bridge.sendCommand) {
+      bridge.sendCommand('/test');
+      showToast('Perintah /test dikirim ke server');
+    } else {
+      showToast('Pratinjau: /test');
+    }
+  });
+
+  document.getElementById('btnMenu').addEventListener('click', function () { setMenuOpen(true); });
+  document.getElementById('btnCloseMenu').addEventListener('click', function () { setMenuOpen(false); });
+  document.getElementById('btnSendPacket').addEventListener('click', function () {
+    if (bridge && bridge.sendPacket) {
+      bridge.sendPacket(1001, JSON.stringify({ action: 'ping', ts: Date.now() }));
+      showToast('Paket 1001 terkirim');
+    }
+  });
+
+  window.onServerEvent = function (eventName, data) {
+    data = data || {};
+    if (eventName === 'hud') {
+      document.getElementById('hpBar').style.width = clamp(data.hp, 0, 100) + '%';
+      document.getElementById('armourBar').style.width = clamp(data.armour, 0, 100) + '%';
+      document.getElementById('eatBar').style.width = clamp(data.eat, 0, 100) + '%';
+      document.getElementById('moneyVal').textContent = 'Rp ' + (Number(data.money) || 0).toLocaleString('id-ID');
+      document.getElementById('weaponLabel').textContent = 'Senjata #' + (Number(data.gunId) || 0);
+      document.getElementById('ammoLabel').textContent = String(Number(data.ammo) || 0);
+    } else if (eventName === 'speedo') {
+      var active = Boolean(data.inVehicle);
+      document.getElementById('speedo').classList.toggle('active', active);
+      document.getElementById('speedVal').textContent = String(Math.round(Number(data.speed) || 0));
+    } else if (eventName === 'notify') {
+      showToast(String(data.message || ''));
+    } else if (eventName === 'menu') {
+      setMenuOpen(Boolean(data.open));
+    }
+  };
+
+  window.addEventListener('load', syncInteractiveRects);
+  window.addEventListener('resize', syncInteractiveRects);
+  setTimeout(syncInteractiveRects, 250);
+})();
+</script>
+</body>
+</html>

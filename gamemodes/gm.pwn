@@ -1,0 +1,1769 @@
+/*
+ * Xyron Roleplay — Open.MP Gamemode dengan Dukungan CEF
+ * Kompatibel dengan:
+ *   - SAMPMobileCef.inc (Denis Akazuki v1.0.0)
+ *   - Direct APK Bridge ID_CUSTOM_CEF (Packet 252) pada Samp-Launcher-Projek-Akhir
+ *   - Perintah RadialMenu, Inventory 30-slot + Ground Drops, Phone Apps, Dokumen RP, Kendaraan, & GPS
+ */
+
+#include <open.mp>
+#include <Pawn.RakNet>
+#include <json>
+#include <gvar>
+#include <SAMPMobileCef>
+
+// ======================== KONFIGURASI ========================
+#define SERVER_NAME         "Xyron Roleplay | Open.MP CEF"
+#define SERVER_VERSION      "1.0.0"
+
+// Packet ID untuk bridge APK langsung (cocok dengan netgame.cpp / sistemas.cpp: ID_CUSTOM_CEF = 252)
+#define PKT_CUSTOM_CEF      252
+// Packet ID untuk SAMPMobileCef.inc (dipisah agar tidak bentrok dengan 252)
+#define CEF_MOBILE_PKT_ID   253
+#define CEF_HUD_URL         "https://example.com/ui/index.html" // Ganti dengan URL hosting server_assets/ui/index.html
+
+// Event ID bridge ID_CUSTOM_CEF (252)
+#define EV_HUD_SYNC         1
+#define EV_INV_SYNC         2
+#define EV_PHONE_SYNC       3
+#define EV_DOC_SHOW         4
+#define EV_VEH_STATUS       5
+#define EV_GPS_SET          6
+#define EV_NOTIFY           7
+#define EV_WEAPON_WHEEL     8
+#define EV_UI_OPEN          9
+
+// Batas sistem
+#define MAX_INV_SLOTS       30
+#define MAX_HOTBAR_SLOTS    5
+#define MAX_GROUND_DROPS    128
+#define MAX_INV_WEIGHT_G    80000 // 80.00 KG
+#define MAX_GROUND_WEIGHT_G 85000 // 85.00 KG
+#define MAX_INVOICES        5
+#define MAX_CONTACTS        10
+
+// ID Dialog
+enum
+{
+    DLG_REGISTER = 1000,
+    DLG_LOGIN,
+    DLG_INVENTORY,
+    DLG_INV_ACTION,
+    DLG_PHONE_MENU,
+    DLG_BANK_MENU,
+    DLG_BANK_DEPOSIT,
+    DLG_BANK_WITHDRAW,
+    DLG_BANK_TRANSFER,
+    DLG_GPS_MENU,
+    DLG_SHOP_MENU,
+    DLG_FASHION_MENU,
+    DLG_INVOICE_MENU,
+    DLG_MY_VEHICLE,
+    DLG_BAGASI,
+    DLG_DOC_VIEW,
+    DLG_CONTACTS_MENU,
+    DLG_CONTACT_ADD,
+    DLG_SMS_SEND,
+    DLG_WA_MENU,
+    DLG_WA_BROADCAST
+};
+
+// Tipe Item Inventory
+enum
+{
+    ITEM_NONE = 0,
+    ITEM_SANDWICH,
+    ITEM_RADIO,
+    ITEM_PHONE,
+    ITEM_WATER,
+    ITEM_ID_CARD,
+    ITEM_MONEY,
+    ITEM_HANDCUFFS,
+    ITEM_REPAIRKIT,
+    ITEM_LOCKPICK
+};
+
+enum eItemMeta
+{
+    imName[24],
+    imWeightG,
+    imPrice
+};
+
+static const gItemMeta[][eItemMeta] =
+{
+    {"Kosong",       0,    0},
+    {"Roti Lapis",   200,  25},
+    {"Radio",        500,  150},
+    {"Ponsel",       200,  500},
+    {"Air Mineral",  500,  15},
+    {"KTP / ID",     50,   0},
+    {"Uang",         0,    1},
+    {"Borgol",       750,  350},
+    {"Repair Kit",   1000, 250},
+    {"Lockpick",     100,  120}
+};
+
+// Destinasi GPS utama (LS / SF / LV)
+enum eGpsDest
+{
+    gName[32],
+    Float:gX,
+    Float:gY,
+    Float:gZ
+};
+
+static const gGpsPlaces[][eGpsDest] =
+{
+    {"Pershing Square (LSPD)",  1480.8,  -1749.2, 15.4},
+    {"Grove Street",            2495.3,  -1687.4, 13.5},
+    {"Bandara Los Santos",      1958.4,  -2182.9, 13.5},
+    {"Rumah Sakit All Saints",  1178.9,  -1323.5, 14.1},
+    {"Bank Los Santos",         1456.6,  -1010.8, 26.8},
+    {"Balai Kota San Fierro",  -2765.6,   375.5,  6.3},
+    {"Bandara San Fierro",     -1421.7,  -290.9,  14.1},
+    {"Kasino Caligula (LV)",    2194.2,   1677.1, 12.4},
+    {"Mount Chiliad",          -2315.9,  -1635.7, 483.7}
+};
+
+// ======================== STRUKTUR DATA ========================
+enum ePlayerData
+{
+    bool:pLoggedIn,
+    bool:pRegistered,
+    pPassHash[65],
+    pSalt[17],
+    pMoney,
+    pBank,
+    pSkin,
+    pScore,
+    Float:pPosX,
+    Float:pPosY,
+    Float:pPosZ,
+    Float:pPosA,
+    pPhoneNumber[16],
+    pRadioFreq,
+    bool:pRadioOn,
+    pHunger,
+    pThirst,
+    pSleep,
+    pStress,
+    bool:pHasKTA,
+    bool:pHasBPJS,
+    bool:pHasSKS,
+    bool:pHandcuffed,
+    bool:pGpsActive,
+    Float:pGpsX,
+    Float:pGpsY,
+    Float:pGpsZ,
+    pCallTarget,
+    pSelectedInvSlot,
+    pPersonalVeh,
+    pPersonalVehModel,
+    bool:pFashionOn,
+    pFashionSlot,
+    pInvoiceCount,
+    pInvoiceAmount[MAX_INVOICES],
+    pContactCount,
+    pInvType[MAX_INV_SLOTS],
+    pInvQty[MAX_INV_SLOTS]
+};
+
+new PlayerData[MAX_PLAYERS][ePlayerData];
+new pInvoiceReason[MAX_PLAYERS][MAX_INVOICES][32];
+new pContactName[MAX_PLAYERS][MAX_CONTACTS][24];
+new pContactNum[MAX_PLAYERS][MAX_CONTACTS][16];
+
+enum eGroundDrop
+{
+    bool:gdActive,
+    gdItemType,
+    gdQty,
+    Float:gdX,
+    Float:gdY,
+    Float:gdZ,
+    gdPickupId,
+    Text3D:gdLabel
+};
+
+new GroundDrops[MAX_GROUND_DROPS][eGroundDrop];
+
+new gHudTimer = -1;
+new gNeedsTimer = -1;
+
+// ======================== FORWARD ========================
+forward SyncAllPlayersHud();
+forward DecayAllPlayersNeeds();
+forward OnCefClientAction(playerid, const event_data[]);
+
+// ======================== HELPER UMUM ========================
+stock FormatRupiah(amount, output[], size = sizeof(output))
+{
+    new tmp[24], len, i, j, neg;
+    if (amount < 0)
+    {
+        neg = 1;
+        amount = -amount;
+    }
+    format(tmp, sizeof(tmp), "%d", amount);
+    len = strlen(tmp);
+
+    output[0] = EOS;
+    j = 0;
+    if (neg && j < size - 1) output[j++] = '-';
+    if (j + 3 < size)
+    {
+        output[j++] = 'R';
+        output[j++] = 'p';
+        output[j++] = ' ';
+    }
+    for (i = 0; i < len && j < size - 1; i++)
+    {
+        if (i > 0 && ((len - i) % 3) == 0 && j < size - 1)
+        {
+            output[j++] = '.';
+        }
+        output[j++] = tmp[i];
+    }
+    output[j] = EOS;
+}
+
+stock GetPlayerNameClean(playerid, name[], size = sizeof(name))
+{
+    GetPlayerName(playerid, name, size);
+}
+
+stock GetAccountPath(playerid, path[], size = sizeof(path))
+{
+    new name[MAX_PLAYER_NAME];
+    GetPlayerName(playerid, name, sizeof(name));
+    format(path, size, "accounts/%s.ini", name);
+}
+
+stock GenerateSalt(salt[], size = sizeof(salt))
+{
+    static const chars[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    new clen = sizeof(chars) - 1;
+    for (new i = 0; i < size - 1; i++)
+    {
+        salt[i] = chars[random(clen)];
+    }
+    salt[size - 1] = EOS;
+}
+
+stock GetPlayerInvWeightG(playerid)
+{
+    new total = 0;
+    for (new i = 0; i < MAX_INV_SLOTS; i++)
+    {
+        new t = PlayerData[playerid][pInvType][i];
+        if (t > ITEM_NONE && t < sizeof(gItemMeta))
+        {
+            total += gItemMeta[t][imWeightG] * PlayerData[playerid][pInvQty][i];
+        }
+    }
+    return total;
+}
+
+stock FindFreeInvSlot(playerid)
+{
+    for (new i = 0; i < MAX_INV_SLOTS; i++)
+    {
+        if (PlayerData[playerid][pInvType][i] == ITEM_NONE || PlayerData[playerid][pInvQty][i] <= 0)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+stock FindInvSlotByType(playerid, itemType)
+{
+    for (new i = 0; i < MAX_INV_SLOTS; i++)
+    {
+        if (PlayerData[playerid][pInvType][i] == itemType && PlayerData[playerid][pInvQty][i] > 0)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+stock bool:AddPlayerItem(playerid, itemType, qty)
+{
+    if (itemType <= ITEM_NONE || itemType >= sizeof(gItemMeta) || qty <= 0) return false;
+    new addWeight = gItemMeta[itemType][imWeightG] * qty;
+    if (GetPlayerInvWeightG(playerid) + addWeight > MAX_INV_WEIGHT_G) return false;
+
+    new slot = FindInvSlotByType(playerid, itemType);
+    if (slot != -1)
+    {
+        PlayerData[playerid][pInvQty][slot] += qty;
+        return true;
+    }
+    slot = FindFreeInvSlot(playerid);
+    if (slot == -1) return false;
+    PlayerData[playerid][pInvType][slot] = itemType;
+    PlayerData[playerid][pInvQty][slot] = qty;
+    return true;
+}
+
+stock bool:RemovePlayerItem(playerid, itemType, qty)
+{
+    new slot = FindInvSlotByType(playerid, itemType);
+    if (slot == -1 || PlayerData[playerid][pInvQty][slot] < qty) return false;
+    PlayerData[playerid][pInvQty][slot] -= qty;
+    if (PlayerData[playerid][pInvQty][slot] <= 0)
+    {
+        PlayerData[playerid][pInvType][slot] = ITEM_NONE;
+        PlayerData[playerid][pInvQty][slot] = 0;
+    }
+    return true;
+}
+
+stock GivePlayerCash(playerid, amount)
+{
+    PlayerData[playerid][pMoney] += amount;
+    if (PlayerData[playerid][pMoney] < 0) PlayerData[playerid][pMoney] = 0;
+    ResetPlayerMoney(playerid);
+    GivePlayerMoney(playerid, PlayerData[playerid][pMoney]);
+}
+
+// Kirim paket JSON langsung ke APK (ID_CUSTOM_CEF = 252)
+stock SendApkCefPacket(playerid, eventId, const json[])
+{
+    if (!IsPlayerConnected(playerid)) return;
+    new len = strlen(json);
+    if (len <= 0 || len > 1900) return;
+
+    new BitStream:bs = BS_New();
+    BS_WriteValue(
+        bs,
+        PR_UINT8, PKT_CUSTOM_CEF,
+        PR_INT32, eventId,
+        PR_UINT16, len,
+        PR_STRING, json
+    );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+}
+
+stock SendApkNotify(playerid, const msg[])
+{
+    new escaped[160], json[220];
+    strmid(escaped, msg, 0, strlen(msg), sizeof(escaped));
+    for (new i = 0; escaped[i] != EOS; i++)
+    {
+        if (escaped[i] == '"' || escaped[i] == '\\') escaped[i] = '\'';
+    }
+    format(json, sizeof(json), "{\"message\":\"%s\"}", escaped);
+    SendApkCefPacket(playerid, EV_NOTIFY, json);
+}
+
+stock SyncPlayerHud(playerid)
+{
+    if (!IsPlayerConnected(playerid) || !PlayerData[playerid][pLoggedIn]) return;
+    new Float:hp, Float:armour, json[320];
+    GetPlayerHealth(playerid, hp);
+    GetPlayerArmour(playerid, armour);
+    format(
+        json, sizeof(json),
+        "{\"money\":%d,\"bank\":%d,\"health\":%d,\"armour\":%d,\"hunger\":%d,\"thirst\":%d,\"sleep\":%d,\"stress\":%d,\"phone\":\"%s\",\"weapon\":%d}",
+        PlayerData[playerid][pMoney],
+        PlayerData[playerid][pBank],
+        floatround(hp),
+        floatround(armour),
+        PlayerData[playerid][pHunger],
+        PlayerData[playerid][pThirst],
+        PlayerData[playerid][pSleep],
+        PlayerData[playerid][pStress],
+        PlayerData[playerid][pPhoneNumber],
+        GetPlayerWeapon(playerid)
+    );
+    SendApkCefPacket(playerid, EV_HUD_SYNC, json);
+
+    if (CefIsPlayerHasLibrary(playerid))
+    {
+        CefSendEvent(playerid, "hud:sync", json);
+    }
+}
+
+stock SyncPlayerInventoryCef(playerid)
+{
+    new json[512], entry[48], count = 0;
+    format(json, sizeof(json), "{\"weightG\":%d,\"maxWeightG\":%d,\"items\":[",
+           GetPlayerInvWeightG(playerid), MAX_INV_WEIGHT_G);
+    for (new i = 0; i < MAX_INV_SLOTS; i++)
+    {
+        new t = PlayerData[playerid][pInvType][i];
+        new q = PlayerData[playerid][pInvQty][i];
+        if (t <= ITEM_NONE || q <= 0 || t >= sizeof(gItemMeta)) continue;
+        if (count > 0) strcat(json, ",");
+        format(entry, sizeof(entry), "{\"s\":%d,\"t\":%d,\"q\":%d}", i, t, q);
+        if (strlen(json) + strlen(entry) + 4 < sizeof(json))
+        {
+            strcat(json, entry);
+            count++;
+        }
+    }
+    strcat(json, "]}");
+    SendApkCefPacket(playerid, EV_INV_SYNC, json);
+}
+
+stock SyncPlayerGpsCef(playerid, bool:active, Float:x, Float:y, Float:z, const label[])
+{
+    new json[192];
+    format(json, sizeof(json), "{\"active\":%s,\"x\":%.2f,\"y\":%.2f,\"z\":%.2f,\"label\":\"%s\"}",
+           active ? "true" : "false", x, y, z, label);
+    SendApkCefPacket(playerid, EV_GPS_SET, json);
+}
+
+stock GetNearestVehicle(playerid, Float:maxDist = 6.0)
+{
+    new vid = GetPlayerVehicleID(playerid);
+    if (vid != 0) return vid;
+
+    new Float:px, Float:py, Float:pz, Float:vx, Float:vy, Float:vz;
+    GetPlayerPos(playerid, px, py, pz);
+
+    new bestVid = INVALID_VEHICLE_ID;
+    new Float:bestDist = maxDist;
+    for (new v = 1; v < MAX_VEHICLES; v++)
+    {
+        if (!IsValidVehicle(v)) continue;
+        GetVehiclePos(v, vx, vy, vz);
+        new Float:d = VectorSize(px - vx, py - vy, pz - vz);
+        if (d < bestDist)
+        {
+            bestDist = d;
+            bestVid = v;
+        }
+    }
+    return bestVid;
+}
+
+stock GetNearestPlayer(playerid, Float:maxDist = 4.0)
+{
+    new Float:px, Float:py, Float:pz, Float:ox, Float:oy, Float:oz;
+    GetPlayerPos(playerid, px, py, pz);
+
+    new bestId = INVALID_PLAYER_ID;
+    new Float:bestDist = maxDist;
+    for (new i = 0; i < MAX_PLAYERS; i++)
+    {
+        if (i == playerid || !IsPlayerConnected(i) || !PlayerData[i][pLoggedIn]) continue;
+        GetPlayerPos(i, ox, oy, oz);
+        new Float:d = VectorSize(px - ox, py - oy, pz - oz);
+        if (d < bestDist)
+        {
+            bestDist = d;
+            bestId = i;
+        }
+    }
+    return bestId;
+}
+
+stock CreateGroundDrop(itemType, qty, Float:x, Float:y, Float:z)
+{
+    for (new i = 0; i < MAX_GROUND_DROPS; i++)
+    {
+        if (GroundDrops[i][gdActive]) continue;
+        GroundDrops[i][gdActive] = true;
+        GroundDrops[i][gdItemType] = itemType;
+        GroundDrops[i][gdQty] = qty;
+        GroundDrops[i][gdX] = x;
+        GroundDrops[i][gdY] = y;
+        GroundDrops[i][gdZ] = z;
+        GroundDrops[i][gdPickupId] = CreatePickup(1279, 23, x, y, z, 0);
+
+        new labelText[96];
+        format(labelText, sizeof(labelText), "{F59E0B}[GROUND]\n{FFFFFF}%dx %s\n{AAAAAA}Ketik /pickupitem",
+               qty, gItemMeta[itemType][imName]);
+        GroundDrops[i][gdLabel] = Create3DTextLabel(labelText, 0xFFFFFFFF, x, y, z + 0.45, 10.0, 0, false);
+        return i;
+    }
+    return -1;
+}
+
+stock DestroyGroundDrop(dropIdx)
+{
+    if (dropIdx < 0 || dropIdx >= MAX_GROUND_DROPS || !GroundDrops[dropIdx][gdActive]) return;
+    if (GroundDrops[dropIdx][gdPickupId] > 0) DestroyPickup(GroundDrops[dropIdx][gdPickupId]);
+    if (GroundDrops[dropIdx][gdLabel] != Text3D:INVALID_3DTEXT_ID) Delete3DTextLabel(GroundDrops[dropIdx][gdLabel]);
+    GroundDrops[dropIdx][gdActive] = false;
+    GroundDrops[dropIdx][gdPickupId] = 0;
+    GroundDrops[dropIdx][gdLabel] = Text3D:INVALID_3DTEXT_ID;
+}
+
+// ======================== SIMPAN & MUAT AKUN ========================
+stock ResetPlayerData(playerid)
+{
+    PlayerData[playerid][pLoggedIn] = false;
+    PlayerData[playerid][pRegistered] = false;
+    PlayerData[playerid][pPassHash][0] = EOS;
+    PlayerData[playerid][pSalt][0] = EOS;
+    PlayerData[playerid][pMoney] = 4500;
+    PlayerData[playerid][pBank] = 15000;
+    PlayerData[playerid][pSkin] = 29;
+    PlayerData[playerid][pScore] = 1;
+    PlayerData[playerid][pPosX] = 1480.8;
+    PlayerData[playerid][pPosY] = -1749.2;
+    PlayerData[playerid][pPosZ] = 15.4;
+    PlayerData[playerid][pPosA] = 0.0;
+    format(PlayerData[playerid][pPhoneNumber], 16, "0812-%04d", 1000 + random(8999));
+    PlayerData[playerid][pRadioFreq] = 100;
+    PlayerData[playerid][pRadioOn] = false;
+    PlayerData[playerid][pHunger] = 90;
+    PlayerData[playerid][pThirst] = 90;
+    PlayerData[playerid][pSleep] = 95;
+    PlayerData[playerid][pStress] = 10;
+    PlayerData[playerid][pHasKTA] = true;
+    PlayerData[playerid][pHasBPJS] = true;
+    PlayerData[playerid][pHasSKS] = true;
+    PlayerData[playerid][pHandcuffed] = false;
+    PlayerData[playerid][pGpsActive] = false;
+    PlayerData[playerid][pCallTarget] = INVALID_PLAYER_ID;
+    PlayerData[playerid][pSelectedInvSlot] = -1;
+    PlayerData[playerid][pPersonalVeh] = INVALID_VEHICLE_ID;
+    PlayerData[playerid][pPersonalVehModel] = 560; // Sultan default
+    PlayerData[playerid][pFashionOn] = false;
+    PlayerData[playerid][pFashionSlot] = 1;
+
+    // Default 1 invoice contoh
+    PlayerData[playerid][pInvoiceCount] = 1;
+    PlayerData[playerid][pInvoiceAmount][0] = 2500;
+    format(pInvoiceReason[playerid][0], 32, "BPJS Kesehatan Bulanan");
+    for (new i = 1; i < MAX_INVOICES; i++)
+    {
+        PlayerData[playerid][pInvoiceAmount][i] = 0;
+        pInvoiceReason[playerid][i][0] = EOS;
+    }
+
+    // Kontak default
+    PlayerData[playerid][pContactCount] = 2;
+    format(pContactName[playerid][0], 24, "Layanan Polisi");
+    format(pContactNum[playerid][0], 16, "110");
+    format(pContactName[playerid][1], 24, "Rumah Sakit EMS");
+    format(pContactNum[playerid][1], 16, "118");
+
+    // Starter inventory (cocok dengan hotbar & tas di inventario/index.html)
+    for (new i = 0; i < MAX_INV_SLOTS; i++)
+    {
+        PlayerData[playerid][pInvType][i] = ITEM_NONE;
+        PlayerData[playerid][pInvQty][i] = 0;
+    }
+    PlayerData[playerid][pInvType][0] = ITEM_SANDWICH;  PlayerData[playerid][pInvQty][0] = 5;
+    PlayerData[playerid][pInvType][1] = ITEM_RADIO;     PlayerData[playerid][pInvQty][1] = 1;
+    PlayerData[playerid][pInvType][2] = ITEM_PHONE;     PlayerData[playerid][pInvQty][2] = 1;
+    PlayerData[playerid][pInvType][3] = ITEM_WATER;     PlayerData[playerid][pInvQty][3] = 4;
+    PlayerData[playerid][pInvType][4] = ITEM_ID_CARD;   PlayerData[playerid][pInvQty][4] = 1;
+    PlayerData[playerid][pInvType][5] = ITEM_HANDCUFFS; PlayerData[playerid][pInvQty][5] = 1;
+    PlayerData[playerid][pInvType][6] = ITEM_REPAIRKIT; PlayerData[playerid][pInvQty][6] = 1;
+    PlayerData[playerid][pInvType][7] = ITEM_LOCKPICK;  PlayerData[playerid][pInvQty][7] = 3;
+}
+
+stock SaveAccount(playerid)
+{
+    if (!PlayerData[playerid][pLoggedIn]) return;
+    new path[64], line[128];
+    GetAccountPath(playerid, path, sizeof(path));
+
+    if (IsPlayerConnected(playerid) && GetPlayerState(playerid) != PLAYER_STATE_NONE)
+    {
+        GetPlayerPos(playerid, PlayerData[playerid][pPosX], PlayerData[playerid][pPosY], PlayerData[playerid][pPosZ]);
+        GetPlayerFacingAngle(playerid, PlayerData[playerid][pPosA]);
+    }
+
+    new File:f = fopen(path, io_write);
+    if (!f) return;
+
+    format(line, sizeof(line), "pass=%s\n", PlayerData[playerid][pPassHash]); fwrite(f, line);
+    format(line, sizeof(line), "salt=%s\n", PlayerData[playerid][pSalt]); fwrite(f, line);
+    format(line, sizeof(line), "money=%d\n", PlayerData[playerid][pMoney]); fwrite(f, line);
+    format(line, sizeof(line), "bank=%d\n", PlayerData[playerid][pBank]); fwrite(f, line);
+    format(line, sizeof(line), "skin=%d\n", PlayerData[playerid][pSkin]); fwrite(f, line);
+    format(line, sizeof(line), "score=%d\n", PlayerData[playerid][pScore]); fwrite(f, line);
+    format(line, sizeof(line), "phone=%s\n", PlayerData[playerid][pPhoneNumber]); fwrite(f, line);
+    format(line, sizeof(line), "hunger=%d\n", PlayerData[playerid][pHunger]); fwrite(f, line);
+    format(line, sizeof(line), "thirst=%d\n", PlayerData[playerid][pThirst]); fwrite(f, line);
+    format(line, sizeof(line), "sleep=%d\n", PlayerData[playerid][pSleep]); fwrite(f, line);
+    format(line, sizeof(line), "stress=%d\n", PlayerData[playerid][pStress]); fwrite(f, line);
+    format(line, sizeof(line), "posx=%.2f\n", PlayerData[playerid][pPosX]); fwrite(f, line);
+    format(line, sizeof(line), "posy=%.2f\n", PlayerData[playerid][pPosY]); fwrite(f, line);
+    format(line, sizeof(line), "posz=%.2f\n", PlayerData[playerid][pPosZ]); fwrite(f, line);
+    format(line, sizeof(line), "posa=%.2f\n", PlayerData[playerid][pPosA]); fwrite(f, line);
+    format(line, sizeof(line), "vehmodel=%d\n", PlayerData[playerid][pPersonalVehModel]); fwrite(f, line);
+
+    for (new i = 0; i < MAX_INV_SLOTS; i++)
+    {
+        if (PlayerData[playerid][pInvType][i] > ITEM_NONE && PlayerData[playerid][pInvQty][i] > 0)
+        {
+            format(line, sizeof(line), "inv%d=%d,%d\n", i, PlayerData[playerid][pInvType][i], PlayerData[playerid][pInvQty][i]);
+            fwrite(f, line);
+        }
+    }
+    fclose(f);
+}
+
+stock bool:LoadAccount(playerid)
+{
+    new path[64], line[128];
+    GetAccountPath(playerid, path, sizeof(path));
+    if (!fexist(path)) return false;
+
+    new File:f = fopen(path, io_read);
+    if (!f) return false;
+
+    new bool:clearedInv = false;
+    while (fread(f, line))
+    {
+        new len = strlen(line);
+        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
+        {
+            line[--len] = EOS;
+        }
+        new eq = strfind(line, "=");
+        if (eq <= 0) continue;
+        new key[24], val[96];
+        strmid(key, line, 0, eq, sizeof(key));
+        strmid(val, line, eq + 1, len, sizeof(val));
+
+        if (!strcmp(key, "pass")) strmid(PlayerData[playerid][pPassHash], val, 0, strlen(val), 65);
+        else if (!strcmp(key, "salt")) strmid(PlayerData[playerid][pSalt], val, 0, strlen(val), 17);
+        else if (!strcmp(key, "money")) PlayerData[playerid][pMoney] = strval(val);
+        else if (!strcmp(key, "bank")) PlayerData[playerid][pBank] = strval(val);
+        else if (!strcmp(key, "skin")) PlayerData[playerid][pSkin] = strval(val);
+        else if (!strcmp(key, "score")) PlayerData[playerid][pScore] = strval(val);
+        else if (!strcmp(key, "phone")) strmid(PlayerData[playerid][pPhoneNumber], val, 0, strlen(val), 16);
+        else if (!strcmp(key, "hunger")) PlayerData[playerid][pHunger] = strval(val);
+        else if (!strcmp(key, "thirst")) PlayerData[playerid][pThirst] = strval(val);
+        else if (!strcmp(key, "sleep")) PlayerData[playerid][pSleep] = strval(val);
+        else if (!strcmp(key, "stress")) PlayerData[playerid][pStress] = strval(val);
+        else if (!strcmp(key, "posx")) PlayerData[playerid][pPosX] = floatstr(val);
+        else if (!strcmp(key, "posy")) PlayerData[playerid][pPosY] = floatstr(val);
+        else if (!strcmp(key, "posz")) PlayerData[playerid][pPosZ] = floatstr(val);
+        else if (!strcmp(key, "posa")) PlayerData[playerid][pPosA] = floatstr(val);
+        else if (!strcmp(key, "vehmodel")) PlayerData[playerid][pPersonalVehModel] = strval(val);
+        else if (strlen(key) > 3 && key[0] == 'i' && key[1] == 'n' && key[2] == 'v')
+        {
+            if (!clearedInv)
+            {
+                for (new s = 0; s < MAX_INV_SLOTS; s++)
+                {
+                    PlayerData[playerid][pInvType][s] = ITEM_NONE;
+                    PlayerData[playerid][pInvQty][s] = 0;
+                }
+                clearedInv = true;
+            }
+            new slot = strval(key[3]);
+            new comma = strfind(val, ",");
+            if (slot >= 0 && slot < MAX_INV_SLOTS && comma > 0)
+            {
+                new sType[8], sQty[12];
+                strmid(sType, val, 0, comma, sizeof(sType));
+                strmid(sQty, val, comma + 1, strlen(val), sizeof(sQty));
+                PlayerData[playerid][pInvType][slot] = strval(sType);
+                PlayerData[playerid][pInvQty][slot] = strval(sQty);
+            }
+        }
+    }
+    fclose(f);
+    return true;
+}
+
+// ======================== MENU & DIALOG HELPERS ========================
+stock ShowInventoryDialog(playerid)
+{
+    new body[1024], row[64], weightG = GetPlayerInvWeightG(playerid);
+    format(body, sizeof(body), "Slot\tItem\tJumlah\tBerat\n");
+    for (new i = 0; i < MAX_INV_SLOTS; i++)
+    {
+        new t = PlayerData[playerid][pInvType][i];
+        new q = PlayerData[playerid][pInvQty][i];
+        if (t <= ITEM_NONE || q <= 0 || t >= sizeof(gItemMeta)) continue;
+        new Float:kg = float(gItemMeta[t][imWeightG] * q) / 1000.0;
+        format(row, sizeof(row), "%d\t%s%s\t%dx\t%.2f kg\n",
+               i + 1, (i < MAX_HOTBAR_SLOTS) ? "[Hotbar] " : "", gItemMeta[t][imName], q, kg);
+        strcat(body, row);
+    }
+    new title[64];
+    format(title, sizeof(title), "Inventory (%.2f / 80.00 KG)", float(weightG) / 1000.0);
+    ShowPlayerDialog(playerid, DLG_INVENTORY, DIALOG_STYLE_TABLIST_HEADERS, title, body, "Pilih", "Tutup");
+    SyncPlayerInventoryCef(playerid);
+}
+
+stock ShowPhoneDialog(playerid)
+{
+    new bankStr[28], body[512];
+    FormatRupiah(PlayerData[playerid][pBank], bankStr, sizeof(bankStr));
+    format(body, sizeof(body),
+        "Bank & ATM (%s)\n" "GPS & Rute Peta\n" "WhatsApp (Status & Grup)\n" "Kontak (%d)\n" "Marketplace / Shop\n" "Kendaraan Saya (/mv)\n" "Pesan Taxi / Uber\n" "Pasang Iklan (/iklan)\n" "Info Nomor HP (%s)",
+        bankStr,
+        PlayerData[playerid][pContactCount],
+        PlayerData[playerid][pPhoneNumber]
+    );
+    ShowPlayerDialog(playerid, DLG_PHONE_MENU, DIALOG_STYLE_LIST, "Smartphone RP", body, "Buka", "Tutup");
+}
+
+stock ShowGpsDialog(playerid)
+{
+    new body[512], line[64];
+    body[0] = EOS;
+    for (new i = 0; i < sizeof(gGpsPlaces); i++)
+    {
+        format(line, sizeof(line), "%s\n", gGpsPlaces[i][gName]);
+        strcat(body, line);
+    }
+    strcat(body, "{EF4444}Hapus Rute GPS");
+    ShowPlayerDialog(playerid, DLG_GPS_MENU, DIALOG_STYLE_LIST, "GPS & Navigasi", body, "Arahkan", "Tutup");
+}
+
+stock ShowDocumentCard(playerid, targetid, docType)
+{
+    new name[MAX_PLAYER_NAME], msg[384], title[48];
+    GetPlayerName(playerid, name, sizeof(name));
+    switch (docType)
+    {
+        case 0: // KTP / Lisensi
+        {
+            format(title, sizeof(title), "KTP & Lisensi — %s", name);
+            format(msg, sizeof(msg),
+                "{FFFFFF}Nama Lengkap: {FBBF24}%s\n{FFFFFF}Nomor HP: {38BDF8}%s\n{FFFFFF}ID Warga: {A3E635}XYR-%04d\n{FFFFFF}SIM Kendaraan: {A3E635}Aktif (A / C)\n{FFFFFF}Status: {A3E635}Warga Terdaftar",
+                name, PlayerData[playerid][pPhoneNumber], 1000 + playerid);
+        }
+        case 1: // KTA
+        {
+            format(title, sizeof(title), "Kartu Tanda Anggota (KTA)");
+            format(msg, sizeof(msg),
+                "{FFFFFF}Nama: {FBBF24}%s\n{FFFFFF}Nomor Anggota: {38BDF8}KTA-%05d\n{FFFFFF}Status: %s",
+                name, 20000 + playerid, PlayerData[playerid][pHasKTA] ? "{22C55E}Aktif" : "{EF4444}Tidak Ada");
+        }
+        case 2: // BPJS
+        {
+            format(title, sizeof(title), "Kartu BPJS Kesehatan");
+            format(msg, sizeof(msg),
+                "{FFFFFF}Nama: {FBBF24}%s\n{FFFFFF}No. BPJS: {38BDF8}000188%04d\n{FFFFFF}Kelas: {A3E635}Kelas 1\n{FFFFFF}Status: %s",
+                name, 3000 + playerid, PlayerData[playerid][pHasBPJS] ? "{22C55E}Aktif" : "{EF4444}Tertunggak");
+        }
+        case 3: // SKS
+        {
+            format(title, sizeof(title), "Surat Keterangan Sehat (SKS)");
+            format(msg, sizeof(msg),
+                "{FFFFFF}Nama: {FBBF24}%s\n{FFFFFF}Pemeriksaan: {22C55E}Sehat Jasmani & Rohani\n{FFFFFF}Tingkat Stres: {38BDF8}%d%%\n{FFFFFF}Diterbitkan oleh: {A3E635}All Saints General Hospital",
+                name, PlayerData[playerid][pStress]);
+        }
+    }
+    ShowPlayerDialog(targetid, DLG_DOC_VIEW, DIALOG_STYLE_MSGBOX, title, msg, "Tutup", "");
+}
+
+stock ToggleVehicleParam(playerid, paramType)
+{
+    new vid = GetNearestVehicle(playerid, 7.0);
+    if (vid == INVALID_VEHICLE_ID)
+    {
+        SendClientMessage(playerid, 0xEF4444FF, "[KENDARAAN] Tidak ada kendaraan di dekatmu.");
+        return;
+    }
+    new engine, lights, alarm, doors, bonnet, boot, objective;
+    GetVehicleParamsEx(vid, engine, lights, alarm, doors, bonnet, boot, objective);
+
+    new msg[96];
+    switch (paramType)
+    {
+        case 0: // engine
+        {
+            engine = (engine == VEHICLE_PARAMS_ON) ? VEHICLE_PARAMS_OFF : VEHICLE_PARAMS_ON;
+            format(msg, sizeof(msg), "[KENDARAAN] Mesin %s.", (engine == VEHICLE_PARAMS_ON) ? "{22C55E}dinyalakan" : "{EF4444}dimatikan");
+        }
+        case 1: // lights
+        {
+            lights = (lights == VEHICLE_PARAMS_ON) ? VEHICLE_PARAMS_OFF : VEHICLE_PARAMS_ON;
+            format(msg, sizeof(msg), "[KENDARAAN] Lampu %s.", (lights == VEHICLE_PARAMS_ON) ? "{22C55E}dinyalakan" : "{EF4444}dimatikan");
+        }
+        case 2: // doors / lock
+        {
+            doors = (doors == VEHICLE_PARAMS_ON) ? VEHICLE_PARAMS_OFF : VEHICLE_PARAMS_ON;
+            format(msg, sizeof(msg), "[KENDARAAN] Kunci kendaraan %s.", (doors == VEHICLE_PARAMS_ON) ? "{EF4444}terkunci" : "{22C55E}terbuka");
+        }
+        case 3: // hood / bonnet
+        {
+            bonnet = (bonnet == VEHICLE_PARAMS_ON) ? VEHICLE_PARAMS_OFF : VEHICLE_PARAMS_ON;
+            format(msg, sizeof(msg), "[KENDARAAN] Kap mesin (Hood) %s.", (bonnet == VEHICLE_PARAMS_ON) ? "{22C55E}dibuka" : "{EF4444}ditutup");
+        }
+        case 4: // trunk / boot
+        {
+            boot = (boot == VEHICLE_PARAMS_ON) ? VEHICLE_PARAMS_OFF : VEHICLE_PARAMS_ON;
+            format(msg, sizeof(msg), "[KENDARAAN] Bagasi (Trunk) %s.", (boot == VEHICLE_PARAMS_ON) ? "{22C55E}dibuka" : "{EF4444}ditutup");
+        }
+    }
+    SetVehicleParamsEx(vid, engine, lights, alarm, doors, bonnet, boot, objective);
+    SendClientMessage(playerid, 0xE2E8F0FF, msg);
+
+    new json[128];
+    format(json, sizeof(json), "{\"vid\":%d,\"engine\":%d,\"lights\":%d,\"locked\":%d,\"hood\":%d,\"trunk\":%d}",
+           vid, engine == VEHICLE_PARAMS_ON, lights == VEHICLE_PARAMS_ON, doors == VEHICLE_PARAMS_ON,
+           bonnet == VEHICLE_PARAMS_ON, boot == VEHICLE_PARAMS_ON);
+    SendApkCefPacket(playerid, EV_VEH_STATUS, json);
+}
+
+stock UsePlayerItemByType(playerid, itemType)
+{
+    switch (itemType)
+    {
+        case ITEM_SANDWICH:
+        {
+            if (!RemovePlayerItem(playerid, ITEM_SANDWICH, 1))
+                return SendClientMessage(playerid, 0xEF4444FF, "[INV] Kamu tidak punya Roti Lapis.");
+            PlayerData[playerid][pHunger] = (PlayerData[playerid][pHunger] + 35 > 100) ? 100 : (PlayerData[playerid][pHunger] + 35);
+            new Float:hp;
+            GetPlayerHealth(playerid, hp);
+            SetPlayerHealth(playerid, (hp + 15.0 > 100.0) ? 100.0 : (hp + 15.0));
+            SendClientMessage(playerid, 0x22C55EFF, "[INV] Kamu memakan Roti Lapis (+35 lapar, +15 HP).");
+            SyncPlayerHud(playerid);
+            return 1;
+        }
+        case ITEM_WATER:
+        {
+            if (!RemovePlayerItem(playerid, ITEM_WATER, 1))
+                return SendClientMessage(playerid, 0xEF4444FF, "[INV] Kamu tidak punya Air Mineral.");
+            PlayerData[playerid][pThirst] = (PlayerData[playerid][pThirst] + 40 > 100) ? 100 : (PlayerData[playerid][pThirst] + 40);
+            PlayerData[playerid][pSleep] = (PlayerData[playerid][pSleep] + 10 > 100) ? 100 : (PlayerData[playerid][pSleep] + 10);
+            SendClientMessage(playerid, 0x38BDF8FF, "[INV] Kamu meminum Air Mineral (+40 haus, +10 energi).");
+            SyncPlayerHud(playerid);
+            return 1;
+        }
+        case ITEM_RADIO:
+        {
+            PlayerData[playerid][pRadioOn] = !PlayerData[playerid][pRadioOn];
+            new msg[96];
+            format(msg, sizeof(msg), "[RADIO] Radio %s (Frekuensi %d MHz).",
+                   PlayerData[playerid][pRadioOn] ? "{22C55E}AKTIF" : "{EF4444}NONAKTIF",
+                   PlayerData[playerid][pRadioFreq]);
+            SendClientMessage(playerid, 0xF59E0BFF, msg);
+            return 1;
+        }
+        case ITEM_PHONE:
+        {
+            ShowPhoneDialog(playerid);
+            return 1;
+        }
+        case ITEM_ID_CARD:
+        {
+            ShowDocumentCard(playerid, playerid, 0);
+            return 1;
+        }
+        case ITEM_HANDCUFFS:
+        {
+            new target = GetNearestPlayer(playerid, 3.5);
+            if (target == INVALID_PLAYER_ID)
+                return SendClientMessage(playerid, 0xEF4444FF, "[BORGOL] Tidak ada pemain di dekatmu.");
+            PlayerData[target][pHandcuffed] = !PlayerData[target][pHandcuffed];
+            TogglePlayerControllable(target, !PlayerData[target][pHandcuffed]);
+            SendClientMessage(playerid, 0xF59E0BFF, PlayerData[target][pHandcuffed] ? "[BORGOL] Pemain berhasil diborgol." : "[BORGOL] Borgol dilepas.");
+            SendClientMessage(target, 0xF59E0BFF, PlayerData[target][pHandcuffed] ? "[BORGOL] Kamu diborgol oleh seseorang!" : "[BORGOL] Borgolmu telah dilepas.");
+            return 1;
+        }
+        case ITEM_REPAIRKIT:
+        {
+            new vid = GetNearestVehicle(playerid, 6.0);
+            if (vid == INVALID_VEHICLE_ID)
+                return SendClientMessage(playerid, 0xEF4444FF, "[REPAIR] Tidak ada kendaraan di dekatmu.");
+            if (!RemovePlayerItem(playerid, ITEM_REPAIRKIT, 1))
+                return SendClientMessage(playerid, 0xEF4444FF, "[INV] Kamu tidak punya Repair Kit.");
+            RepairVehicle(vid);
+            SendClientMessage(playerid, 0x22C55EFF, "[REPAIR] Kendaraan berhasil diperbaiki sepenuhnya!");
+            return 1;
+        }
+        case ITEM_LOCKPICK:
+        {
+            new vid = GetNearestVehicle(playerid, 5.0);
+            if (vid == INVALID_VEHICLE_ID)
+                return SendClientMessage(playerid, 0xEF4444FF, "[LOCKPICK] Tidak ada kendaraan di dekatmu.");
+            if (!RemovePlayerItem(playerid, ITEM_LOCKPICK, 1))
+                return SendClientMessage(playerid, 0xEF4444FF, "[INV] Kamu tidak punya Lockpick.");
+            new engine, lights, alarm, doors, bonnet, boot, objective;
+            GetVehicleParamsEx(vid, engine, lights, alarm, doors, bonnet, boot, objective);
+            SetVehicleParamsEx(vid, engine, lights, alarm, VEHICLE_PARAMS_OFF, bonnet, boot, objective);
+            SendClientMessage(playerid, 0xF59E0BFF, "[LOCKPICK] Pintu kendaraan berhasil dibuka paksa!");
+            return 1;
+        }
+    }
+    return 0;
+}
+
+stock BroadcastProximity(playerid, Float:radius, color, const msg[])
+{
+    new Float:px, Float:py, Float:pz, Float:ox, Float:oy, Float:oz;
+    GetPlayerPos(playerid, px, py, pz);
+    for (new i = 0; i < MAX_PLAYERS; i++)
+    {
+        if (!IsPlayerConnected(i)) continue;
+        GetPlayerPos(i, ox, oy, oz);
+        if (VectorSize(px - ox, py - oy, pz - oz) <= radius)
+        {
+            SendClientMessage(i, color, msg);
+        }
+    }
+}
+
+// ======================== CALLBACKS UTAMA ========================
+main()
+{
+    print("=============================================");
+    print("  Xyron Roleplay Open.MP + CEF Gamemode      ");
+    print("  Versi " SERVER_VERSION " dimuat!           ");
+    print("=============================================");
+}
+
+public OnGameModeInit()
+{
+    SetGameModeText("Xyron RP CEF v" SERVER_VERSION);
+    UsePlayerPedAnims();
+    ShowPlayerMarkers(PLAYER_MARKERS_MODE_GLOBAL);
+    ShowNameTags(true);
+    EnableStuntBonusForAll(false);
+    ManualVehicleEngineAndLights();
+
+    // Inisialisasi SAMPMobileCef (pakai ID terpisah dari ID_CUSTOM_CEF 252)
+    CefSetPacketId(CEF_MOBILE_PKT_ID);
+    CefRegisterEventCallback("client:action", "OnCefClientAction");
+
+    // Inisialisasi Ground Drop slots
+    for (new i = 0; i < MAX_GROUND_DROPS; i++)
+    {
+        GroundDrops[i][gdActive] = false;
+        GroundDrops[i][gdPickupId] = 0;
+        GroundDrops[i][gdLabel] = Text3D:INVALID_3DTEXT_ID;
+    }
+
+    // Kendaraan starter di Pershing Square / Grove Street
+    AddStaticVehicle(560, 1492.5, -1732.0, 13.4, 90.0, 3, 1);  // Sultan
+    AddStaticVehicle(411, 1502.0, -1732.0, 13.4, 90.0, 0, 1);  // Infernus
+    AddStaticVehicle(522, 1485.0, -1725.0, 13.2, 180.0, 1, 6); // NRG-500
+    AddStaticVehicle(420, 1468.0, -1735.0, 13.4, 270.0, 6, 1); // Taxi
+
+    gHudTimer = SetTimer("SyncAllPlayersHud", 3000, true);
+    gNeedsTimer = SetTimer("DecayAllPlayersNeeds", 60000, true);
+    return 1;
+}
+
+public OnGameModeExit()
+{
+    if (gHudTimer != -1) KillTimer(gHudTimer);
+    if (gNeedsTimer != -1) KillTimer(gNeedsTimer);
+    for (new i = 0; i < MAX_PLAYERS; i++)
+    {
+        if (IsPlayerConnected(i) && PlayerData[i][pLoggedIn]) SaveAccount(i);
+    }
+    return 1;
+}
+
+public SyncAllPlayersHud()
+{
+    for (new i = 0; i < MAX_PLAYERS; i++)
+    {
+        if (IsPlayerConnected(i) && PlayerData[i][pLoggedIn])
+        {
+            SyncPlayerHud(i);
+        }
+    }
+    return 1;
+}
+
+public DecayAllPlayersNeeds()
+{
+    for (new i = 0; i < MAX_PLAYERS; i++)
+    {
+        if (!IsPlayerConnected(i) || !PlayerData[i][pLoggedIn]) continue;
+        if (PlayerData[i][pHunger] > 0) PlayerData[i][pHunger] -= 1;
+        if (PlayerData[i][pThirst] > 0) PlayerData[i][pThirst] -= 2;
+        if (PlayerData[i][pSleep] > 0)  PlayerData[i][pSleep] -= 1;
+        if (PlayerData[i][pHunger] <= 10 || PlayerData[i][pThirst] <= 10)
+        {
+            SendClientMessage(i, 0xF59E0BFF, "[STATUS] Kamu lapar/haus! Gunakan /comer atau /beber.");
+        }
+    }
+    return 1;
+}
+
+public OnPlayerConnect(playerid)
+{
+    ResetPlayerData(playerid);
+
+    new path[64], name[MAX_PLAYER_NAME], msg[256];
+    GetAccountPath(playerid, path, sizeof(path));
+    GetPlayerName(playerid, name, sizeof(name));
+
+    SetSpawnInfo(playerid, 0, PlayerData[playerid][pSkin],
+                 PlayerData[playerid][pPosX], PlayerData[playerid][pPosY], PlayerData[playerid][pPosZ],
+                 PlayerData[playerid][pPosA], WEAPON_FIST, 0, WEAPON_FIST, 0, WEAPON_FIST, 0);
+
+    SendClientMessage(playerid, 0x38BDF8FF, "==========================================");
+    SendClientMessage(playerid, 0xFFFFFFFF, "Selamat datang di {FBBF24}" SERVER_NAME "{FFFFFF}!");
+    SendClientMessage(playerid, 0x94A3B8FF, "Ketik /help untuk daftar semua fitur & perintah.");
+    SendClientMessage(playerid, 0x38BDF8FF, "==========================================");
+
+    if (fexist(path) && LoadAccount(playerid))
+    {
+        PlayerData[playerid][pRegistered] = true;
+        format(msg, sizeof(msg),
+            "{FFFFFF}Halo {FBBF24}%s{FFFFFF}!\nAkunmu terdaftar. Masukkan password untuk masuk:", name);
+        ShowPlayerDialog(playerid, DLG_LOGIN, DIALOG_STYLE_PASSWORD, "Login — Xyron RP", msg, "Masuk", "Keluar");
+    }
+    else
+    {
+        PlayerData[playerid][pRegistered] = false;
+        format(msg, sizeof(msg),
+            "{FFFFFF}Halo {FBBF24}%s{FFFFFF}!\nBuat password baru (min. 4 karakter) untuk mendaftar:", name);
+        ShowPlayerDialog(playerid, DLG_REGISTER, DIALOG_STYLE_PASSWORD, "Daftar — Xyron RP", msg, "Daftar", "Keluar");
+    }
+    return 1;
+}
+
+public OnPlayerDisconnect(playerid, reason)
+{
+    if (PlayerData[playerid][pLoggedIn])
+    {
+        SaveAccount(playerid);
+    }
+    if (PlayerData[playerid][pPersonalVeh] != INVALID_VEHICLE_ID)
+    {
+        DestroyVehicle(PlayerData[playerid][pPersonalVeh]);
+        PlayerData[playerid][pPersonalVeh] = INVALID_VEHICLE_ID;
+    }
+    return 1;
+}
+
+public OnPlayerSpawn(playerid)
+{
+    SetPlayerSkin(playerid, PlayerData[playerid][pSkin]);
+    ResetPlayerMoney(playerid);
+    GivePlayerMoney(playerid, PlayerData[playerid][pMoney]);
+    SetPlayerScore(playerid, PlayerData[playerid][pScore]);
+    SetCameraBehindPlayer(playerid);
+    SyncPlayerHud(playerid);
+    SyncPlayerInventoryCef(playerid);
+    return 1;
+}
+
+public OnPlayerEnterCheckpoint(playerid)
+{
+    if (PlayerData[playerid][pGpsActive])
+    {
+        PlayerData[playerid][pGpsActive] = false;
+        DisablePlayerCheckpoint(playerid);
+        SyncPlayerGpsCef(playerid, false, 0.0, 0.0, 0.0, "");
+        SendClientMessage(playerid, 0x22C55EFF, "[GPS] Kamu telah sampai di tujuan!");
+    }
+    return 1;
+}
+
+// ======================== CEF HANDLERS ========================
+public OnCefBrowserInit(playerid, is_init, error_code)
+{
+    if (is_init)
+    {
+        CefShowBrowser(playerid);
+        SyncPlayerHud(playerid);
+    }
+    return 1;
+}
+
+public OnCefClientAction(playerid, const event_data[])
+{
+    new Node:node;
+    if (JSON_Parse(event_data, node) != 0) return 1;
+
+    new cmd[64];
+    if (JSON_GetString(node, "cmd", cmd) == 0 && cmd[0] == '/')
+    {
+        OnPlayerCommandText(playerid, cmd);
+    }
+    JSON_Cleanup(node);
+    return 1;
+}
+
+public OnIncomingPacket(playerid, packetid, BitStream:bs)
+{
+    if (packetid == PKT_CUSTOM_CEF)
+    {
+        new evId = 0, jsonLen = 0, json[256];
+        BS_IgnoreBits(bs, 8);
+        BS_ReadValue(bs, PR_INT32, evId, PR_UINT16, jsonLen);
+        if (jsonLen > 0 && jsonLen < sizeof(json))
+        {
+            BS_ReadValue(bs, PR_STRING, json, jsonLen);
+            json[jsonLen] = EOS;
+
+            switch (evId)
+            {
+                case EV_HUD_SYNC: SyncPlayerHud(playerid);
+                case EV_INV_SYNC: SyncPlayerInventoryCef(playerid);
+                case EV_GPS_SET:  ShowGpsDialog(playerid);
+                case EV_UI_OPEN:
+                {
+                    if (strfind(json, "phone") != -1) ShowPhoneDialog(playerid);
+                    else if (strfind(json, "inventory") != -1) ShowInventoryDialog(playerid);
+                }
+            }
+        }
+        return 1;
+    }
+    return 1;
+}
+
+// ======================== DIALOG HANDLER ========================
+public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
+{
+    switch (dialogid)
+    {
+        case DLG_REGISTER:
+        {
+            if (!response) return Kick(playerid);
+            if (strlen(inputtext) < 4)
+            {
+                return ShowPlayerDialog(playerid, DLG_REGISTER, DIALOG_STYLE_PASSWORD,
+                    "Daftar — Xyron RP", "{EF4444}Password minimal 4 karakter!\nMasukkan password baru:", "Daftar", "Keluar");
+            }
+            GenerateSalt(PlayerData[playerid][pSalt], 17);
+            SHA256_PassHash(inputtext, PlayerData[playerid][pSalt], PlayerData[playerid][pPassHash], 65);
+            PlayerData[playerid][pLoggedIn] = true;
+            PlayerData[playerid][pRegistered] = true;
+            SaveAccount(playerid);
+
+            if (CefIsPlayerHasLibrary(playerid)) CefInitBrowser(playerid, CEF_HUD_URL);
+            TogglePlayerSpectating(playerid, false);
+            SetSpawnInfo(playerid, 0, PlayerData[playerid][pSkin],
+                         PlayerData[playerid][pPosX], PlayerData[playerid][pPosY], PlayerData[playerid][pPosZ],
+                         PlayerData[playerid][pPosA], WEAPON_FIST, 0, WEAPON_FIST, 0, WEAPON_FIST, 0);
+            SpawnPlayer(playerid);
+            SendClientMessage(playerid, 0x22C55EFF, "[AKUN] Pendaftaran berhasil! Selamat bermain.");
+            return 1;
+        }
+        case DLG_LOGIN:
+        {
+            if (!response) return Kick(playerid);
+            new hash[65];
+            SHA256_PassHash(inputtext, PlayerData[playerid][pSalt], hash, sizeof(hash));
+            if (strcmp(hash, PlayerData[playerid][pPassHash], false) != 0)
+            {
+                return ShowPlayerDialog(playerid, DLG_LOGIN, DIALOG_STYLE_PASSWORD,
+                    "Login — Xyron RP", "{EF4444}Password salah!\nMasukkan password akunmu:", "Masuk", "Keluar");
+            }
+            PlayerData[playerid][pLoggedIn] = true;
+            if (CefIsPlayerHasLibrary(playerid)) CefInitBrowser(playerid, CEF_HUD_URL);
+            TogglePlayerSpectating(playerid, false);
+            SetSpawnInfo(playerid, 0, PlayerData[playerid][pSkin],
+                         PlayerData[playerid][pPosX], PlayerData[playerid][pPosY], PlayerData[playerid][pPosZ],
+                         PlayerData[playerid][pPosA], WEAPON_FIST, 0, WEAPON_FIST, 0, WEAPON_FIST, 0);
+            SpawnPlayer(playerid);
+            SendClientMessage(playerid, 0x22C55EFF, "[AKUN] Login berhasil! Data kamu telah dimuat.");
+            return 1;
+        }
+        case DLG_INVENTORY:
+        {
+            if (!response) return 1;
+            new seen = 0, foundSlot = -1;
+            for (new i = 0; i < MAX_INV_SLOTS; i++)
+            {
+                if (PlayerData[playerid][pInvType][i] <= ITEM_NONE || PlayerData[playerid][pInvQty][i] <= 0) continue;
+                if (seen == listitem) { foundSlot = i; break; }
+                seen++;
+            }
+            if (foundSlot == -1) return 1;
+            PlayerData[playerid][pSelectedInvSlot] = foundSlot;
+            new title[64];
+            format(title, sizeof(title), "Item: %s (%dx)",
+                   gItemMeta[PlayerData[playerid][pInvType][foundSlot]][imName],
+                   PlayerData[playerid][pInvQty][foundSlot]);
+            ShowPlayerDialog(playerid, DLG_INV_ACTION, DIALOG_STYLE_LIST, title,
+                             "Gunakan Item\nBuang ke Tanah (Ground)\nBerikan ke Pemain Terdekat", "OK", "Kembali");
+            return 1;
+        }
+        case DLG_INV_ACTION:
+        {
+            if (!response) return ShowInventoryDialog(playerid);
+            new slot = PlayerData[playerid][pSelectedInvSlot];
+            if (slot < 0 || slot >= MAX_INV_SLOTS) return 1;
+            new t = PlayerData[playerid][pInvType][slot];
+            if (t <= ITEM_NONE || PlayerData[playerid][pInvQty][slot] <= 0) return 1;
+
+            if (listitem == 0)
+            {
+                UsePlayerItemByType(playerid, t);
+            }
+            else if (listitem == 1)
+            {
+                new Float:px, Float:py, Float:pz;
+                GetPlayerPos(playerid, px, py, pz);
+                if (CreateGroundDrop(t, 1, px + 0.8, py, pz - 0.8) != -1)
+                {
+                    RemovePlayerItem(playerid, t, 1);
+                    SendClientMessage(playerid, 0xF59E0BFF, "[INV] 1 item dijatuhkan ke tanah.");
+                }
+            }
+            else if (listitem == 2)
+            {
+                new target = GetNearestPlayer(playerid, 4.0);
+                if (target == INVALID_PLAYER_ID)
+                    return SendClientMessage(playerid, 0xEF4444FF, "[INV] Tidak ada pemain di dekatmu.");
+                if (AddPlayerItem(target, t, 1) && RemovePlayerItem(playerid, t, 1))
+                {
+                    SendClientMessage(playerid, 0x22C55EFF, "[INV] Item berhasil diberikan.");
+                    SendClientMessage(target, 0x22C55EFF, "[INV] Kamu menerima 1 item dari pemain di dekatmu.");
+                }
+            }
+            SyncPlayerInventoryCef(playerid);
+            return 1;
+        }
+        case DLG_PHONE_MENU:
+        {
+            if (!response) return 1;
+            switch (listitem)
+            {
+                case 0:
+                {
+                    new cashStr[28], bankStr[28], body[256];
+                    FormatRupiah(PlayerData[playerid][pMoney], cashStr, sizeof(cashStr));
+                    FormatRupiah(PlayerData[playerid][pBank], bankStr, sizeof(bankStr));
+                    format(body, sizeof(body),
+                        "Setor Tunai (Cash: %s)\nTarik Tunai (Bank: %s)\nTransfer ke Pemain",
+                        cashStr, bankStr);
+                    ShowPlayerDialog(playerid, DLG_BANK_MENU, DIALOG_STYLE_LIST, "Bank RP", body, "Pilih", "Kembali");
+                }
+                case 1: ShowGpsDialog(playerid);
+                case 2: ShowPlayerDialog(playerid, DLG_WA_MENU, DIALOG_STYLE_LIST, "WhatsApp",
+                                         "Kirim Status WhatsApp\nKirim Pesan Grup RP\nKirim SMS Pribadi", "Pilih", "Kembali");
+                case 3:
+                {
+                    new body[512], line[64];
+                    body[0] = EOS;
+                    for (new i = 0; i < PlayerData[playerid][pContactCount]; i++)
+                    {
+                        format(line, sizeof(line), "%s — %s\n", pContactName[playerid][i], pContactNum[playerid][i]);
+                        strcat(body, line);
+                    }
+                    strcat(body, "{22C55E}+ Tambah Kontak Baru");
+                    ShowPlayerDialog(playerid, DLG_CONTACTS_MENU, DIALOG_STYLE_LIST, "Kontak HP", body, "Pilih", "Kembali");
+                }
+                case 4:
+                {
+                    ShowPlayerDialog(playerid, DLG_SHOP_MENU, DIALOG_STYLE_TABLIST_HEADERS, "Marketplace RP",
+                        "Item\tHarga\nRoti Lapis\tRp 25\nAir Mineral\tRp 15\nRadio\tRp 150\nRepair Kit\tRp 250\nLockpick\tRp 120",
+                        "Beli", "Tutup");
+                }
+                case 5: OnPlayerCommandText(playerid, "/mv");
+                case 6: OnPlayerCommandText(playerid, "/taxi");
+                case 7: SendClientMessage(playerid, 0xFACC15FF, "[IKLAN] Gunakan /iklan [pesan] untuk memasang iklan.");
+                case 8:
+                {
+                    new msg[96];
+                    format(msg, sizeof(msg), "[HP] Nomor HP kamu: {38BDF8}%s", PlayerData[playerid][pPhoneNumber]);
+                    SendClientMessage(playerid, 0xFFFFFFFF, msg);
+                }
+            }
+            return 1;
+        }
+        case DLG_BANK_MENU:
+        {
+            if (!response) return ShowPhoneDialog(playerid);
+            if (listitem == 0)
+                ShowPlayerDialog(playerid, DLG_BANK_DEPOSIT, DIALOG_STYLE_INPUT, "Setor Tunai", "Masukkan jumlah Rp untuk disetor:", "Setor", "Kembali");
+            else if (listitem == 1)
+                ShowPlayerDialog(playerid, DLG_BANK_WITHDRAW, DIALOG_STYLE_INPUT, "Tarik Tunai", "Masukkan jumlah Rp untuk ditarik:", "Tarik", "Kembali");
+            else if (listitem == 2)
+                ShowPlayerDialog(playerid, DLG_BANK_TRANSFER, DIALOG_STYLE_INPUT, "Transfer Bank", "Format: [playerid] [jumlah]\nContoh: 0 5000", "Kirim", "Kembali");
+            return 1;
+        }
+        case DLG_BANK_DEPOSIT:
+        {
+            if (!response) return 1;
+            new amt = strval(inputtext);
+            if (amt <= 0 || amt > PlayerData[playerid][pMoney])
+                return SendClientMessage(playerid, 0xEF4444FF, "[BANK] Jumlah tidak valid atau uang tunai kurang.");
+            GivePlayerCash(playerid, -amt);
+            PlayerData[playerid][pBank] += amt;
+            SyncPlayerHud(playerid);
+            SendClientMessage(playerid, 0x22C55EFF, "[BANK] Setor tunai berhasil!");
+            return 1;
+        }
+        case DLG_BANK_WITHDRAW:
+        {
+            if (!response) return 1;
+            new amt = strval(inputtext);
+            if (amt <= 0 || amt > PlayerData[playerid][pBank])
+                return SendClientMessage(playerid, 0xEF4444FF, "[BANK] Jumlah tidak valid atau saldo bank kurang.");
+            PlayerData[playerid][pBank] -= amt;
+            GivePlayerCash(playerid, amt);
+            SyncPlayerHud(playerid);
+            SendClientMessage(playerid, 0x22C55EFF, "[BANK] Tarik tunai berhasil!");
+            return 1;
+        }
+        case DLG_BANK_TRANSFER:
+        {
+            if (!response) return 1;
+            new sp = strfind(inputtext, " ");
+            if (sp <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[BANK] Gunakan format: [playerid] [jumlah]");
+            new sId[8], sAmt[16];
+            strmid(sId, inputtext, 0, sp, sizeof(sId));
+            strmid(sAmt, inputtext, sp + 1, strlen(inputtext), sizeof(sAmt));
+            new tid = strval(sId), amt = strval(sAmt);
+            if (!IsPlayerConnected(tid) || amt <= 0 || amt > PlayerData[playerid][pBank])
+                return SendClientMessage(playerid, 0xEF4444FF, "[BANK] Pemain tidak ditemukan atau saldo kurang.");
+            PlayerData[playerid][pBank] -= amt;
+            PlayerData[tid][pBank] += amt;
+            SyncPlayerHud(playerid);
+            SyncPlayerHud(tid);
+            SendClientMessage(playerid, 0x22C55EFF, "[BANK] Transfer berhasil dikirim.");
+            SendClientMessage(tid, 0x22C55EFF, "[BANK] Kamu menerima transfer masuk ke rekening!");
+            return 1;
+        }
+        case DLG_GPS_MENU:
+        {
+            if (!response) return 1;
+            if (listitem == sizeof(gGpsPlaces))
+            {
+                PlayerData[playerid][pGpsActive] = false;
+                DisablePlayerCheckpoint(playerid);
+                SyncPlayerGpsCef(playerid, false, 0.0, 0.0, 0.0, "");
+                SendClientMessage(playerid, 0x94A3B8FF, "[GPS] Rute GPS dihapus.");
+                return 1;
+            }
+            if (listitem >= 0 && listitem < sizeof(gGpsPlaces))
+            {
+                PlayerData[playerid][pGpsActive] = true;
+                PlayerData[playerid][pGpsX] = gGpsPlaces[listitem][gX];
+                PlayerData[playerid][pGpsY] = gGpsPlaces[listitem][gY];
+                PlayerData[playerid][pGpsZ] = gGpsPlaces[listitem][gZ];
+                SetPlayerCheckpoint(playerid, gGpsPlaces[listitem][gX], gGpsPlaces[listitem][gY], gGpsPlaces[listitem][gZ], 6.0);
+                SyncPlayerGpsCef(playerid, true, gGpsPlaces[listitem][gX], gGpsPlaces[listitem][gY], gGpsPlaces[listitem][gZ], gGpsPlaces[listitem][gName]);
+                new msg[96];
+                format(msg, sizeof(msg), "[GPS] Rute diarahkan ke: {A855F7}%s", gGpsPlaces[listitem][gName]);
+                SendClientMessage(playerid, 0xFFFFFFFF, msg);
+            }
+            return 1;
+        }
+        case DLG_SHOP_MENU:
+        {
+            if (!response) return 1;
+            static const shopItems[] = {ITEM_SANDWICH, ITEM_WATER, ITEM_RADIO, ITEM_REPAIRKIT, ITEM_LOCKPICK};
+            if (listitem < 0 || listitem >= sizeof(shopItems)) return 1;
+            new itemType = shopItems[listitem];
+            new price = gItemMeta[itemType][imPrice];
+            if (PlayerData[playerid][pMoney] < price)
+                return SendClientMessage(playerid, 0xEF4444FF, "[SHOP] Uang tunai tidak cukup.");
+            if (!AddPlayerItem(playerid, itemType, 1))
+                return SendClientMessage(playerid, 0xEF4444FF, "[SHOP] Inventory penuh!");
+            GivePlayerCash(playerid, -price);
+            SyncPlayerHud(playerid);
+            SyncPlayerInventoryCef(playerid);
+            new msg[96];
+            format(msg, sizeof(msg), "[SHOP] Membeli 1x %s seharga Rp %d.", gItemMeta[itemType][imName], price);
+            SendClientMessage(playerid, 0x22C55EFF, msg);
+            return 1;
+        }
+        case DLG_FASHION_MENU:
+        {
+            if (!response) return 1;
+            switch (listitem)
+            {
+                case 0: SetPlayerAttachedObject(playerid, 1, 19036, 2, 0.08, 0.03, 0.0, 90.0, 90.0, 0.0); // Topi
+                case 1: SetPlayerAttachedObject(playerid, 1, 19006, 2, 0.09, 0.03, 0.0, 90.0, 90.0, 0.0); // Kacamata
+                case 2: SetPlayerAttachedObject(playerid, 1, 19077, 1, 0.12, -0.10, 0.0, 0.0, 0.0, 0.0);  // Tas
+                case 3: RemovePlayerAttachedObject(playerid, 1);
+            }
+            SendClientMessage(playerid, 0x38BDF8FF, "[FASHION] Aksesoris karakter diperbarui.");
+            return 1;
+        }
+        case DLG_INVOICE_MENU:
+        {
+            if (!response) return 1;
+            if (listitem < 0 || listitem >= PlayerData[playerid][pInvoiceCount]) return 1;
+            new amt = PlayerData[playerid][pInvoiceAmount][listitem];
+            if (amt <= 0) return 1;
+            if (PlayerData[playerid][pBank] < amt)
+                return SendClientMessage(playerid, 0xEF4444FF, "[INVOICE] Saldo bank tidak cukup untuk membayar tagihan.");
+            PlayerData[playerid][pBank] -= amt;
+            PlayerData[playerid][pInvoiceAmount][listitem] = 0;
+            SendClientMessage(playerid, 0x22C55EFF, "[INVOICE] Tagihan berhasil dibayar!");
+            SyncPlayerHud(playerid);
+            return 1;
+        }
+        case DLG_MY_VEHICLE:
+        {
+            if (!response) return 1;
+            switch (listitem)
+            {
+                case 0:
+                {
+                    if (PlayerData[playerid][pPersonalVeh] != INVALID_VEHICLE_ID)
+                        DestroyVehicle(PlayerData[playerid][pPersonalVeh]);
+                    new Float:px, Float:py, Float:pz, Float:pa;
+                    GetPlayerPos(playerid, px, py, pz);
+                    GetPlayerFacingAngle(playerid, pa);
+                    PlayerData[playerid][pPersonalVeh] = CreateVehicle(PlayerData[playerid][pPersonalVehModel], px + 3.0, py, pz, pa, 3, 1, -1);
+                    SendClientMessage(playerid, 0x22C55EFF, "[MV] Kendaraan pribadi berhasil dipanggil.");
+                }
+                case 1: ToggleVehicleParam(playerid, 2); // lock
+                case 2: ToggleVehicleParam(playerid, 1); // lights
+                case 3: ToggleVehicleParam(playerid, 3); // hood
+                case 4: ToggleVehicleParam(playerid, 4); // trunk
+                case 5: ToggleVehicleParam(playerid, 0); // engine
+            }
+            return 1;
+        }
+        case DLG_CONTACTS_MENU:
+        {
+            if (!response) return ShowPhoneDialog(playerid);
+            if (listitem == PlayerData[playerid][pContactCount])
+            {
+                ShowPlayerDialog(playerid, DLG_CONTACT_ADD, DIALOG_STYLE_INPUT, "Tambah Kontak",
+                                 "Format: Nama Nomor\nContoh: Budi 08123456", "Simpan", "Batal");
+            }
+            return 1;
+        }
+        case DLG_CONTACT_ADD:
+        {
+            if (!response) return 1;
+            if (PlayerData[playerid][pContactCount] >= MAX_CONTACTS)
+                return SendClientMessage(playerid, 0xEF4444FF, "[KONTAK] Buku kontak penuh.");
+            new sp = strfind(inputtext, " ");
+            if (sp <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[KONTAK] Gunakan format: Nama Nomor");
+            new idx = PlayerData[playerid][pContactCount]++;
+            strmid(pContactName[playerid][idx], inputtext, 0, sp, 24);
+            strmid(pContactNum[playerid][idx], inputtext, sp + 1, strlen(inputtext), 16);
+            SendClientMessage(playerid, 0x22C55EFF, "[KONTAK] Kontak baru disimpan!");
+            return 1;
+        }
+        case DLG_WA_MENU:
+        {
+            if (!response) return ShowPhoneDialog(playerid);
+            ShowPlayerDialog(playerid, DLG_WA_BROADCAST, DIALOG_STYLE_INPUT, "WhatsApp",
+                             "Tulis status / pesan grup:", "Kirim", "Batal");
+            return 1;
+        }
+        case DLG_WA_BROADCAST:
+        {
+            if (!response || strlen(inputtext) == 0) return 1;
+            new name[MAX_PLAYER_NAME], msg[160];
+            GetPlayerName(playerid, name, sizeof(name));
+            format(msg, sizeof(msg), "[WA] %s: %s", name, inputtext);
+            SendClientMessageToAll(0x22C55EFF, msg);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// ======================== COMMAND PARSER ========================
+public OnPlayerCommandText(playerid, cmdtext[])
+{
+    if (!PlayerData[playerid][pLoggedIn])
+    {
+        SendClientMessage(playerid, 0xEF4444FF, "[AKUN] Silakan login terlebih dahulu.");
+        return 1;
+    }
+
+    new cmd[32], params[128];
+    new sp = strfind(cmdtext, " ");
+    if (sp == -1)
+    {
+        strmid(cmd, cmdtext, 0, strlen(cmdtext), sizeof(cmd));
+        params[0] = EOS;
+    }
+    else
+    {
+        strmid(cmd, cmdtext, 0, sp, sizeof(cmd));
+        strmid(params, cmdtext, sp + 1, strlen(cmdtext), sizeof(params));
+    }
+
+    // ---- Bantuan & Statistik ----
+    if (!strcmp(cmd, "/help", true))
+    {
+        SendClientMessage(playerid, 0xFBBF24FF, "=== Daftar Perintah Xyron RP ===");
+        SendClientMessage(playerid, 0xFFFFFFFF, "Utama: /c (HP), /m (Inv), /gps, /fashion, /doc, /invoice, /stats, /save");
+        SendClientMessage(playerid, 0xFFFFFFFF, "Dokumen: /lihatkta, /showkta, /lihatbpjs, /showbpjs, /lihatsks, /showsks");
+        SendClientMessage(playerid, 0xFFFFFFFF, "Kendaraan: /mv, /lock, /engine, /lights, /hood, /trunk, /bagasi, /veh");
+        SendClientMessage(playerid, 0xFFFFFFFF, "Item/RP: /comer, /beber, /radio, /repair, /lockpick, /algemar, /pickupitem, /pay");
+        SendClientMessage(playerid, 0xFFFFFFFF, "Phone: /bank, /call, /sms, /wa, /contacts, /taxi, /iklan, /twt, /shop, /airdrop, /cam");
+        return 1;
+    }
+    if (!strcmp(cmd, "/stats", true))
+    {
+        new name[MAX_PLAYER_NAME], cashStr[28], bankStr[28], msg[160];
+        GetPlayerName(playerid, name, sizeof(name));
+        FormatRupiah(PlayerData[playerid][pMoney], cashStr, sizeof(cashStr));
+        FormatRupiah(PlayerData[playerid][pBank], bankStr, sizeof(bankStr));
+        format(msg, sizeof(msg), "[STATS] %s | HP: %s | Tunai: %s | Bank: %s", name, PlayerData[playerid][pPhoneNumber], cashStr, bankStr);
+        SendClientMessage(playerid, 0x38BDF8FF, msg);
+        format(msg, sizeof(msg), "[STATUS] Lapar: %d%% | Haus: %d%% | Tidur: %d%% | Stres: %d%%",
+               PlayerData[playerid][pHunger], PlayerData[playerid][pThirst], PlayerData[playerid][pSleep], PlayerData[playerid][pStress]);
+        SendClientMessage(playerid, 0xA3E635FF, msg);
+        return 1;
+    }
+    if (!strcmp(cmd, "/save", true))
+    {
+        SaveAccount(playerid);
+        SendClientMessage(playerid, 0x22C55EFF, "[AKUN] Progres akun berhasil disimpan.");
+        return 1;
+    }
+
+    // ---- Menu Radial / Inventory / Phone ----
+    if (!strcmp(cmd, "/c", true) || !strcmp(cmd, "/hp", true) || !strcmp(cmd, "/phone", true))
+    {
+        ShowPhoneDialog(playerid);
+        return 1;
+    }
+    if (!strcmp(cmd, "/m", true) || !strcmp(cmd, "/inv", true) || !strcmp(cmd, "/inventory", true))
+    {
+        ShowInventoryDialog(playerid);
+        return 1;
+    }
+    if (!strcmp(cmd, "/fashion", true))
+    {
+        ShowPlayerDialog(playerid, DLG_FASHION_MENU, DIALOG_STYLE_LIST, "Fashion & Aksesoris",
+                         "Topi Keren\nKacamata Hitam\nTas Ransel\nLepas Aksesoris", "Pakai", "Tutup");
+        return 1;
+    }
+    if (!strcmp(cmd, "/doc", true) || !strcmp(cmd, "/id", true))
+    {
+        ShowDocumentCard(playerid, playerid, 0);
+        return 1;
+    }
+    if (!strcmp(cmd, "/invoice", true))
+    {
+        new body[256], line[64];
+        body[0] = EOS;
+        for (new i = 0; i < PlayerData[playerid][pInvoiceCount]; i++)
+        {
+            format(line, sizeof(line), "%s — Rp %d %s\n",
+                   pInvoiceReason[playerid][i], PlayerData[playerid][pInvoiceAmount][i],
+                   (PlayerData[playerid][pInvoiceAmount][i] > 0) ? "{EF4444}(Belum Lunas)" : "{22C55E}(Lunas)");
+            strcat(body, line);
+        }
+        ShowPlayerDialog(playerid, DLG_INVOICE_MENU, DIALOG_STYLE_LIST, "Daftar Invoice", body, "Bayar", "Tutup");
+        return 1;
+    }
+    if (!strcmp(cmd, "/lihatkta", true))  { ShowDocumentCard(playerid, playerid, 1); return 1; }
+    if (!strcmp(cmd, "/lihatbpjs", true)) { ShowDocumentCard(playerid, playerid, 2); return 1; }
+    if (!strcmp(cmd, "/lihatsks", true))  { ShowDocumentCard(playerid, playerid, 3); return 1; }
+    if (!strcmp(cmd, "/showkta", true) || !strcmp(cmd, "/showbpjs", true) || !strcmp(cmd, "/showsks", true))
+    {
+        new target = GetNearestPlayer(playerid, 4.0);
+        if (target == INVALID_PLAYER_ID) target = playerid;
+        new docType = (!strcmp(cmd, "/showkta", true)) ? 1 : ((!strcmp(cmd, "/showbpjs", true)) ? 2 : 3);
+        ShowDocumentCard(playerid, target, docType);
+        SendClientMessage(playerid, 0x22C55EFF, "[DOC] Dokumen berhasil diperlihatkan.");
+        return 1;
+    }
+
+    // ---- Kendaraan ----
+    if (!strcmp(cmd, "/engine", true)) { ToggleVehicleParam(playerid, 0); return 1; }
+    if (!strcmp(cmd, "/lights", true)) { ToggleVehicleParam(playerid, 1); return 1; }
+    if (!strcmp(cmd, "/lock", true))   { ToggleVehicleParam(playerid, 2); return 1; }
+    if (!strcmp(cmd, "/hood", true))   { ToggleVehicleParam(playerid, 3); return 1; }
+    if (!strcmp(cmd, "/trunk", true) || !strcmp(cmd, "/bagasi", true)) { ToggleVehicleParam(playerid, 4); return 1; }
+    if (!strcmp(cmd, "/mv", true))
+    {
+        ShowPlayerDialog(playerid, DLG_MY_VEHICLE, DIALOG_STYLE_LIST, "Kendaraan Saya",
+                         "Panggil Kendaraan Pribadi\nKunci / Buka Kunci\nLampu\nKap Mesin (Hood)\nBagasi (Trunk)\nMesin On/Off",
+                         "Pilih", "Tutup");
+        return 1;
+    }
+    if (!strcmp(cmd, "/veh", true))
+    {
+        new model = (strlen(params) > 0) ? strval(params) : 560;
+        if (model < 400 || model > 611) model = 560;
+        new Float:px, Float:py, Float:pz, Float:pa;
+        GetPlayerPos(playerid, px, py, pz);
+        GetPlayerFacingAngle(playerid, pa);
+        CreateVehicle(model, px + 3.0, py, pz, pa, -1, -1, -1);
+        SendClientMessage(playerid, 0x22C55EFF, "[VEH] Kendaraan berhasil di-spawn.");
+        return 1;
+    }
+
+    // ---- Item Actions (dipanggil dari inventario/index.html) ----
+    if (!strcmp(cmd, "/comer", true) || !strcmp(cmd, "/makan", true)) { UsePlayerItemByType(playerid, ITEM_SANDWICH); return 1; }
+    if (!strcmp(cmd, "/beber", true) || !strcmp(cmd, "/minum", true)) { UsePlayerItemByType(playerid, ITEM_WATER); return 1; }
+    if (!strcmp(cmd, "/radio", true))   { UsePlayerItemByType(playerid, ITEM_RADIO); return 1; }
+    if (!strcmp(cmd, "/algemar", true) || !strcmp(cmd, "/borgol", true)) { UsePlayerItemByType(playerid, ITEM_HANDCUFFS); return 1; }
+    if (!strcmp(cmd, "/repair", true))  { UsePlayerItemByType(playerid, ITEM_REPAIRKIT); return 1; }
+    if (!strcmp(cmd, "/lockpick", true)){ UsePlayerItemByType(playerid, ITEM_LOCKPICK); return 1; }
+    if (!strcmp(cmd, "/pickupitem", true))
+    {
+        new Float:px, Float:py, Float:pz;
+        GetPlayerPos(playerid, px, py, pz);
+        for (new i = 0; i < MAX_GROUND_DROPS; i++)
+        {
+            if (!GroundDrops[i][gdActive]) continue;
+            if (VectorSize(px - GroundDrops[i][gdX], py - GroundDrops[i][gdY], pz - GroundDrops[i][gdZ]) <= 3.0)
+            {
+                if (AddPlayerItem(playerid, GroundDrops[i][gdItemType], GroundDrops[i][gdQty]))
+                {
+                    DestroyGroundDrop(i);
+                    SyncPlayerInventoryCef(playerid);
+                    SendClientMessage(playerid, 0x22C55EFF, "[GROUND] Item berhasil diambil!");
+                }
+                else
+                {
+                    SendClientMessage(playerid, 0xEF4444FF, "[INV] Inventory penuh!");
+                }
+                return 1;
+            }
+        }
+        SendClientMessage(playerid, 0x94A3B8FF, "[GROUND] Tidak ada item di tanah dekatmu.");
+        return 1;
+    }
+
+    // ---- Phone Apps (dipanggil dari celular/index.html) ----
+    if (!strcmp(cmd, "/gps", true))     { ShowGpsDialog(playerid); return 1; }
+    if (!strcmp(cmd, "/cleargps", true))
+    {
+        PlayerData[playerid][pGpsActive] = false;
+        DisablePlayerCheckpoint(playerid);
+        SyncPlayerGpsCef(playerid, false, 0.0, 0.0, 0.0, "");
+        SendClientMessage(playerid, 0x94A3B8FF, "[GPS] Rute GPS dihapus.");
+        return 1;
+    }
+    if (!strcmp(cmd, "/bank", true))    { OnDialogResponse(playerid, DLG_PHONE_MENU, 1, 0, ""); return 1; }
+    if (!strcmp(cmd, "/contacts", true)){ OnDialogResponse(playerid, DLG_PHONE_MENU, 1, 3, ""); return 1; }
+    if (!strcmp(cmd, "/shop", true))    { OnDialogResponse(playerid, DLG_PHONE_MENU, 1, 4, ""); return 1; }
+    if (!strcmp(cmd, "/wa", true))      { OnDialogResponse(playerid, DLG_PHONE_MENU, 1, 2, ""); return 1; }
+    if (!strcmp(cmd, "/taxi", true))
+    {
+        new name[MAX_PLAYER_NAME], msg[128];
+        GetPlayerName(playerid, name, sizeof(name));
+        format(msg, sizeof(msg), "[UBER/TAXI] %s (%s) membutuhkan jemputan!", name, PlayerData[playerid][pPhoneNumber]);
+        SendClientMessageToAll(0xFACC15FF, msg);
+        return 1;
+    }
+    if (!strcmp(cmd, "/iklan", true))
+    {
+        if (!strlen(params)) return SendClientMessage(playerid, 0xFACC15FF, "[IKLAN] Gunakan: /iklan [pesan]");
+        new name[MAX_PLAYER_NAME], msg[160];
+        GetPlayerName(playerid, name, sizeof(name));
+        format(msg, sizeof(msg), "[YELLOW PAGES] %s (%s): %s", name, PlayerData[playerid][pPhoneNumber], params);
+        SendClientMessageToAll(0xFACC15FF, msg);
+        return 1;
+    }
+    if (!strcmp(cmd, "/twt", true))
+    {
+        if (!strlen(params)) return SendClientMessage(playerid, 0x38BDF8FF, "[X] Gunakan: /twt [pesan]");
+        new name[MAX_PLAYER_NAME], msg[160];
+        GetPlayerName(playerid, name, sizeof(name));
+        format(msg, sizeof(msg), "[X] @%s: %s", name, params);
+        SendClientMessageToAll(0x38BDF8FF, msg);
+        return 1;
+    }
+    if (!strcmp(cmd, "/call", true))
+    {
+        if (!strlen(params)) return SendClientMessage(playerid, 0x22C55EFF, "[CALL] Gunakan: /call [nomor/id]");
+        new msg[128];
+        format(msg, sizeof(msg), "[CALL] Menghubungi %s...", params);
+        SendClientMessage(playerid, 0x22C55EFF, msg);
+        return 1;
+    }
+    if (!strcmp(cmd, "/sms", true))
+    {
+        if (!strlen(params)) return SendClientMessage(playerid, 0x22C55EFF, "[SMS] Gunakan: /sms [id] [pesan]");
+        new sp2 = strfind(params, " ");
+        if (sp2 <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[SMS] Gunakan: /sms [id] [pesan]");
+        new sId[8], txt[100];
+        strmid(sId, params, 0, sp2, sizeof(sId));
+        strmid(txt, params, sp2 + 1, strlen(params), sizeof(txt));
+        new tid = strval(sId);
+        if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[SMS] Pemain tidak online.");
+        new name[MAX_PLAYER_NAME], msg[160];
+        GetPlayerName(playerid, name, sizeof(name));
+        format(msg, sizeof(msg), "[SMS dari %s] %s", name, txt);
+        SendClientMessage(tid, 0xFBBF24FF, msg);
+        SendClientMessage(playerid, 0x22C55EFF, "[SMS] Pesan terkirim.");
+        return 1;
+    }
+    if (!strcmp(cmd, "/airdrop", true))
+    {
+        new target = GetNearestPlayer(playerid, 8.0);
+        if (target == INVALID_PLAYER_ID) return SendClientMessage(playerid, 0x94A3B8FF, "[AIRDROP] Tidak ada perangkat di dekatmu.");
+        new name[MAX_PLAYER_NAME], msg[128];
+        GetPlayerName(playerid, name, sizeof(name));
+        format(msg, sizeof(msg), "[AIRDROP] %s membagikan nomor HP: %s", name, PlayerData[playerid][pPhoneNumber]);
+        SendClientMessage(target, 0x38BDF8FF, msg);
+        SendClientMessage(playerid, 0x38BDF8FF, "[AIRDROP] Kontak berhasil dikirim ke perangkat terdekat.");
+        return 1;
+    }
+    if (!strcmp(cmd, "/cam", true))
+    {
+        SendClientMessage(playerid, 0x38BDF8FF, "[KAMERA] Foto tersimpan di galeri HP RP kamu.");
+        return 1;
+    }
+
+    // ---- Roleplay / Chat / Pay ----
+    if (!strcmp(cmd, "/me", true))
+    {
+        if (!strlen(params)) return 1;
+        new name[MAX_PLAYER_NAME], msg[160];
+        GetPlayerName(playerid, name, sizeof(name));
+        format(msg, sizeof(msg), "* %s %s", name, params);
+        BroadcastProximity(playerid, 20.0, 0xC2A2DAFF, msg);
+        return 1;
+    }
+    if (!strcmp(cmd, "/do", true))
+    {
+        if (!strlen(params)) return 1;
+        new name[MAX_PLAYER_NAME], msg[160];
+        GetPlayerName(playerid, name, sizeof(name));
+        format(msg, sizeof(msg), "* %s (( %s ))", params, name);
+        BroadcastProximity(playerid, 20.0, 0xC2A2DAFF, msg);
+        return 1;
+    }
+    if (!strcmp(cmd, "/b", true))
+    {
+        if (!strlen(params)) return 1;
+        new name[MAX_PLAYER_NAME], msg[160];
+        GetPlayerName(playerid, name, sizeof(name));
+        format(msg, sizeof(msg), "(( [OOC] %s: %s ))", name, params);
+        BroadcastProximity(playerid, 20.0, 0x94A3B8FF, msg);
+        return 1;
+    }
+    if (!strcmp(cmd, "/pay", true))
+    {
+        new sp2 = strfind(params, " ");
+        if (sp2 <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[PAY] Gunakan: /pay [id] [jumlah]");
+        new sId[8], sAmt[16];
+        strmid(sId, params, 0, sp2, sizeof(sId));
+        strmid(sAmt, params, sp2 + 1, strlen(params), sizeof(sAmt));
+        new tid = strval(sId), amt = strval(sAmt);
+        if (!IsPlayerConnected(tid) || amt <= 0 || amt > PlayerData[playerid][pMoney])
+            return SendClientMessage(playerid, 0xEF4444FF, "[PAY] Pemain tidak valid atau uang tunai kurang.");
+        GivePlayerCash(playerid, -amt);
+        GivePlayerCash(tid, amt);
+        SyncPlayerHud(playerid);
+        SyncPlayerHud(tid);
+        SendClientMessage(playerid, 0x22C55EFF, "[PAY] Uang tunai berhasil diberikan.");
+        SendClientMessage(tid, 0x22C55EFF, "[PAY] Kamu menerima uang tunai!");
+        return 1;
+    }
+    if (!strcmp(cmd, "/heal", true))
+    {
+        SetPlayerHealth(playerid, 100.0);
+        PlayerData[playerid][pHunger] = 100;
+        PlayerData[playerid][pThirst] = 100;
+        PlayerData[playerid][pSleep] = 100;
+        PlayerData[playerid][pStress] = 0;
+        SyncPlayerHud(playerid);
+        SendClientMessage(playerid, 0x22C55EFF, "[HEAL] Kesehatan & kebutuhan dipulihkan 100%.");
+        return 1;
+    }
+    if (!strcmp(cmd, "/setskin", true))
+    {
+        new skin = strval(params);
+        if (skin < 0 || skin > 311) return SendClientMessage(playerid, 0xEF4444FF, "[SKIN] ID skin valid: 0 - 311.");
+        PlayerData[playerid][pSkin] = skin;
+        SetPlayerSkin(playerid, skin);
+        return 1;
+    }
+    if (!strcmp(cmd, "/weather", true)) { SetWeather(strval(params)); return 1; }
+    if (!strcmp(cmd, "/time", true))    { SetWorldTime(strval(params)); return 1; }
+
+    return 0;
+}

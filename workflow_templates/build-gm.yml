@@ -1,0 +1,73 @@
+name: Build gm.amx (Open.MP + CEF)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install 32-bit runtime for Open.MP pawncc
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libc6-i386 unzip
+
+      - name: Download Open.MP Pawn Compiler & Includes
+        run: |
+          mkdir -p .build-deps/bin .build-deps/include
+
+          echo "Downloading openmultiplayer/compiler v3.10.11..."
+          curl -sSL "https://github.com/openmultiplayer/compiler/releases/download/v3.10.11/pawnc-3.10.11-linux.tar.gz" -o /tmp/pawnc.tar.gz
+          tar -xzf /tmp/pawnc.tar.gz -C /tmp
+          cp /tmp/pawnc-3.10.11-linux/bin/pawncc .build-deps/bin/
+          cp /tmp/pawnc-3.10.11-linux/lib/libpawnc.so .build-deps/bin/
+          chmod +x .build-deps/bin/pawncc
+
+          echo "Downloading openmultiplayer/omp-stdlib..."
+          curl -sSL "https://github.com/openmultiplayer/omp-stdlib/archive/refs/heads/master.tar.gz" -o /tmp/omp-stdlib.tar.gz
+          tar -xzf /tmp/omp-stdlib.tar.gz -C /tmp
+          cp /tmp/omp-stdlib-master/*.inc .build-deps/include/
+
+          echo "Downloading Pawn.RakNet, pawn-json, and gvar includes..."
+          curl -sSL "https://raw.githubusercontent.com/katursis/Pawn.RakNet/master/src/Pawn.RakNet.inc" -o .build-deps/include/Pawn.RakNet.inc
+          curl -sSL "https://raw.githubusercontent.com/Southclaws/pawn-json/master/json.inc" -o .build-deps/include/json.inc
+          curl -sSL "https://github.com/samp-incognito/samp-gvar-plugin/releases/download/v1.3/samp-gvar-plugin-1.3.zip" -o /tmp/gvar.zip
+          unzip -p /tmp/gvar.zip pawno/include/gvar.inc > .build-deps/include/gvar.inc
+
+          cp qawno/include/SAMPMobileCef.inc .build-deps/include/SAMPMobileCef.inc
+
+      - name: Compile gamemodes/gm.pwn -> gamemodes/gm.amx
+        run: |
+          LD_LIBRARY_PATH=".build-deps/bin" .build-deps/bin/pawncc \
+            gamemodes/gm.pwn \
+            "-ogamemodes/gm.amx" \
+            "-i.build-deps/include" \
+            "-d3" "-;+" "-(+" "-Z+"
+          ls -lh gamemodes/gm.amx
+
+      - name: Upload gm.amx artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gm-amx
+          path: gamemodes/gm.amx
+
+      - name: Publish latest gm.amx release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest gm.amx Build
+          body: "Automatic Open.MP CEF gamemode build (`gm.amx`) from commit `${{ github.sha }}`."
+          files: gamemodes/gm.amx
+          make_latest: true
