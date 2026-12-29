@@ -40,7 +40,7 @@ jobs:
           cp /tmp/omp-stdlib-master/*.inc .build-deps/include/
 
           echo "Downloading Pawn.RakNet, pawn-json, gvar, and MySQL R41-4 includes..."
-          curl -sSL "https://raw.githubusercontent.com/katursis/Pawn.RakNet/master/src/Pawn.RakNet.inc" -o .build-deps/include/Pawn.RakNet.inc
+          cp qawno/include/Pawn.RakNet.inc .build-deps/include/Pawn.RakNet.inc
           curl -sSL "https://raw.githubusercontent.com/Southclaws/pawn-json/master/json.inc" -o .build-deps/include/json.inc
           curl -sSL "https://github.com/samp-incognito/samp-gvar-plugin/releases/download/v1.3/samp-gvar-plugin-1.3.zip" -o /tmp/gvar.zip
           unzip -p /tmp/gvar.zip pawno/include/gvar.inc > .build-deps/include/gvar.inc

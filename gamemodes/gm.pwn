@@ -7,7 +7,7 @@
  */
 
 #include <open.mp>
-#include <Pawn.RakNet>
+#include "qawno/include/Pawn.RakNet.inc"
 #include <json>
 #include <gvar>
 #include <SAMPMobileCef>
