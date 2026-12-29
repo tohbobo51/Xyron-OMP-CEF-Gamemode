@@ -274,11 +274,11 @@ new pBankHistTitle[MAX_PLAYERS][MAX_BANK_HIST][40];
 new pBankHistAmt[MAX_PLAYERS][MAX_BANK_HIST];
 
 enum eShopLoc {
-    sName[32],
-    bool:sElec,
-    Float:sX,
-    Float:sY,
-    Float:sZ
+    shName[32],
+    bool:shElec,
+    Float:shX,
+    Float:shY,
+    Float:shZ
 };
 // 14 Toko 24/7 + 4 Toko Elektronik (sinkron dengan peta GTA 5 di APK!)
 static const gShopLocations[][eShopLoc] = {
@@ -1332,6 +1332,7 @@ stock ShowInventoryDialog(playerid)
     format(title, sizeof(title), "Inventory (%.2f / 80.00 KG)", float(weightG) / 1000.0);
     ShowPlayerDialog(playerid, DLG_INVENTORY, DIALOG_STYLE_TABLIST_HEADERS, title, body, "Pilih", "Tutup");
     SyncPlayerInventoryCef(playerid);
+    return 1;
 }
 
 stock ShowPhoneDialog(playerid)
@@ -1345,6 +1346,7 @@ stock ShowPhoneDialog(playerid)
         PlayerData[playerid][pPhoneNumber]
     );
     ShowPlayerDialog(playerid, DLG_PHONE_MENU, DIALOG_STYLE_LIST, "Smartphone RP", body, "Buka", "Tutup");
+    return 1;
 }
 
 stock ShowGpsDialog(playerid)
@@ -1400,7 +1402,7 @@ stock ShowDocumentCard(playerid, targetid, docType)
 
 stock ToggleVehicleParam(playerid, paramType)
 {
-    new pState = GetPlayerState(playerid);
+    new PLAYER_STATE:pState = GetPlayerState(playerid);
     new vid = INVALID_VEHICLE_ID;
 
     switch (paramType)
@@ -1548,7 +1550,12 @@ stock UsePlayerItemByType(playerid, itemType)
         }
         case ITEM_PHONE:
         {
-            ShowPhoneDialog(playerid);
+            SyncPlayerPhoneCef(playerid);
+            SyncPlayerBankCef(playerid);
+            SyncTwitFeedCef(playerid);
+            SyncTaxiStateCef(playerid);
+            SyncNearbyPlayersCef(playerid);
+            SendOpenUi(playerid, "phone");
             return 1;
         }
         case ITEM_ID_CARD:
@@ -1693,14 +1700,14 @@ public OnGameModeInit()
     // Pickup & Label 3D Toko 24/7 (14) + Toko Elektronik (4)
     for (new si = 0; si < sizeof(gShopLocations); si++)
     {
-        new mdl = gShopLocations[si][sElec] ? 1274 : 1272;
-        CreatePickup(mdl, 1, gShopLocations[si][sX], gShopLocations[si][sY], gShopLocations[si][sZ], 0);
+        new mdl = gShopLocations[si][shElec] ? 1274 : 1272;
+        CreatePickup(mdl, 1, gShopLocations[si][shX], gShopLocations[si][shY], gShopLocations[si][shZ], 0);
         new slbl[96];
-        if (gShopLocations[si][sElec])
-            format(slbl, sizeof(slbl), "{38BDF8}[TOKO ELEKTRONIK]\n{FFFFFF}%s\n{AAAAAA}Ketik /elektronik", gShopLocations[si][sName]);
+        if (gShopLocations[si][shElec])
+            format(slbl, sizeof(slbl), "{38BDF8}[TOKO ELEKTRONIK]\n{FFFFFF}%s\n{AAAAAA}Ketik /elektronik", gShopLocations[si][shName]);
         else
-            format(slbl, sizeof(slbl), "{22C55E}[TOKO 24/7]\n{FFFFFF}%s\n{AAAAAA}Ketik /toko", gShopLocations[si][sName]);
-        Create3DTextLabel(slbl, 0xFFFFFFFF, gShopLocations[si][sX], gShopLocations[si][sY], gShopLocations[si][sZ] + 0.65, 18.0, 0, false);
+            format(slbl, sizeof(slbl), "{22C55E}[TOKO 24/7]\n{FFFFFF}%s\n{AAAAAA}Ketik /toko", gShopLocations[si][shName]);
+        Create3DTextLabel(slbl, 0xFFFFFFFF, gShopLocations[si][shX], gShopLocations[si][shY], gShopLocations[si][shZ] + 0.65, 18.0, 0, false);
     }
 
     // Seed 1 postingan awal di X/Twit
@@ -1997,18 +2004,18 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                             SendClientMessage(playerid, 0xEF4444FF, "[BANK] Saldo bank tidak cukup.");
                         else
                         {
-                            new sName[MAX_PLAYER_NAME], tName[MAX_PLAYER_NAME], hTxt[40], msg[128];
-                            GetPlayerName(playerid, sName, sizeof(sName));
+                            new senderName[MAX_PLAYER_NAME], tName[MAX_PLAYER_NAME], hTxt[40], msg[128];
+                            GetPlayerName(playerid, senderName, sizeof(senderName));
                             GetPlayerName(target, tName, sizeof(tName));
                             PlayerData[playerid][pBank] -= amt;
                             PlayerData[target][pBank] += amt;
                             format(hTxt, sizeof(hTxt), "Ke %s", tName);
                             AddBankHistory(playerid, hTxt, -amt);
-                            format(hTxt, sizeof(hTxt), "Dari %s", sName);
+                            format(hTxt, sizeof(hTxt), "Dari %s", senderName);
                             AddBankHistory(target, hTxt, amt);
                             format(msg, sizeof(msg), "[BANK] Transfer Rp %d ke %s (ID %d) berhasil!", amt, tName, target);
                             SendClientMessage(playerid, 0x22C55EFF, msg);
-                            format(msg, sizeof(msg), "[BANK] Menerima transfer Rp %d dari %s (ID %d).", amt, sName, playerid);
+                            format(msg, sizeof(msg), "[BANK] Menerima transfer Rp %d dari %s (ID %d).", amt, senderName, playerid);
                             SendClientMessage(target, 0x22C55EFF, msg);
                             SyncPlayerBankCef(target);
                         }
@@ -2218,12 +2225,12 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                         }
                         else
                         {
-                            new sName[MAX_PLAYER_NAME], escLbl[96], outJson[220];
-                            GetPlayerName(playerid, sName, sizeof(sName));
+                            new senderName[MAX_PLAYER_NAME], escLbl[96], outJson[220];
+                            GetPlayerName(playerid, senderName, sizeof(senderName));
                             EscapeJsonSafe(label, escLbl, sizeof(escLbl));
                             format(outJson, sizeof(outJson),
                                    "{\"fromId\":%d,\"fromName\":\"%s\",\"fromPhone\":\"%s\",\"kind\":\"%s\",\"label\":\"%s\"}",
-                                   playerid, sName, PlayerData[playerid][pPhoneNumber], kind[0] ? kind : "contact", escLbl);
+                                   playerid, senderName, PlayerData[playerid][pPhoneNumber], kind[0] ? kind : "contact", escLbl);
                             SendApkCefPacket(target, EV_AIRDROP, outJson);
                             SendClientMessage(playerid, 0x38BDF8FF, "[AIRDROP] Berhasil dikirim ke perangkat terdekat!");
                         }
@@ -2282,8 +2289,19 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                 }
                 case EV_UI_OPEN:
                 {
-                    if (strfind(json, "phone") != -1) ShowPhoneDialog(playerid);
-                    else if (strfind(json, "inventory") != -1) ShowInventoryDialog(playerid);
+                    if (strfind(json, "phone") != -1 || strfind(json, "bank") != -1 || strfind(json, "taxi") != -1 || strfind(json, "uber") != -1 || strfind(json, "twt") != -1 || strfind(json, "airdrop") != -1)
+                    {
+                        SyncPlayerPhoneCef(playerid);
+                        SyncPlayerBankCef(playerid);
+                        SyncTwitFeedCef(playerid);
+                        SyncTaxiStateCef(playerid);
+                        SyncNearbyPlayersCef(playerid);
+                    }
+                    if (strfind(json, "inventory") != -1)
+                    {
+                        SyncPlayerInventoryCef(playerid);
+                        SyncNearbyPlayersCef(playerid);
+                    }
                 }
                 case EV_INV_USE:
                 {
@@ -2442,8 +2460,8 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                         SendClientMessage(playerid, 0xEF4444FF, "[GIVE] Pemain terlalu jauh (maks 4.0 meter)!");
                         return 1;
                     }
-                    new sName[MAX_PLAYER_NAME], tName[MAX_PLAYER_NAME], msg[128];
-                    GetPlayerName(playerid, sName, sizeof(sName));
+                    new senderName[MAX_PLAYER_NAME], tName[MAX_PLAYER_NAME], msg[128];
+                    GetPlayerName(playerid, senderName, sizeof(senderName));
                     GetPlayerName(target, tName, sizeof(tName));
 
                     if (slot == -1 || itemType == ITEM_MONEY)
@@ -2455,7 +2473,7 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                             GivePlayerCash(target, qty);
                             format(msg, sizeof(msg), "[GIVE] Kamu memberi Rp %d ke %s (ID %d).", qty, tName, target);
                             SendClientMessage(playerid, 0x22C55EFF, msg);
-                            format(msg, sizeof(msg), "[GIVE] %s (ID %d) memberimu uang Rp %d.", sName, playerid, qty);
+                            format(msg, sizeof(msg), "[GIVE] %s (ID %d) memberimu uang Rp %d.", senderName, playerid, qty);
                             SendClientMessage(target, 0x22C55EFF, msg);
                             SyncPlayerHud(playerid);
                             SyncPlayerHud(target);
@@ -2478,7 +2496,7 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                                 }
                                 format(msg, sizeof(msg), "[GIVE] Kamu memberi %dx %s ke %s (ID %d).", qty, gItemMeta[t][imName], tName, target);
                                 SendClientMessage(playerid, 0x22C55EFF, msg);
-                                format(msg, sizeof(msg), "[GIVE] %s (ID %d) memberimu %dx %s.", sName, playerid, qty, gItemMeta[t][imName]);
+                                format(msg, sizeof(msg), "[GIVE] %s (ID %d) memberimu %dx %s.", senderName, playerid, qty, gItemMeta[t][imName]);
                                 SendClientMessage(target, 0x22C55EFF, msg);
                             }
                             else
@@ -2609,13 +2627,8 @@ public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
             {
                 case 0:
                 {
-                    new cashStr[28], bankStr[28], body[256];
-                    FormatRupiah(PlayerData[playerid][pMoney], cashStr, sizeof(cashStr));
-                    FormatRupiah(PlayerData[playerid][pBank], bankStr, sizeof(bankStr));
-                    format(body, sizeof(body),
-                        "Setor Tunai (Cash: %s)\nTarik Tunai (Bank: %s)\nTransfer ke Pemain",
-                        cashStr, bankStr);
-                    ShowPlayerDialog(playerid, DLG_BANK_MENU, DIALOG_STYLE_LIST, "Bank RP", body, "Pilih", "Kembali");
+                    SyncPlayerBankCef(playerid);
+                    SendOpenUi(playerid, "bank");
                 }
                 case 1: ShowGpsDialog(playerid);
                 case 2: ShowPlayerDialog(playerid, DLG_WA_MENU, DIALOG_STYLE_LIST, "WhatsApp",
@@ -2638,8 +2651,8 @@ public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
                         "Item\tHarga\nRoti Lapis\tRp 25\nAir Mineral\tRp 15\nRadio\tRp 150\nRepair Kit\tRp 250\nLockpick\tRp 120",
                         "Beli", "Tutup");
                 }
-                case 5: OnPlayerCommandText(playerid, "/mv");
-                case 6: OnPlayerCommandText(playerid, "/taxi");
+                case 5: { new cMv[8] = "/mv"; OnPlayerCommandText(playerid, cMv); }
+                case 6: { SyncTaxiStateCef(playerid); SendOpenUi(playerid, "uber"); }
                 case 7: SendClientMessage(playerid, 0xFACC15FF, "[IKLAN] Gunakan /iklan [pesan] untuk memasang iklan.");
                 case 8:
                 {
@@ -2924,12 +2937,19 @@ public OnPlayerCommandText(playerid, cmdtext[])
     // ---- Menu Radial / Inventory / Phone ----
     if (!strcmp(cmd, "/c", true) || !strcmp(cmd, "/hp", true) || !strcmp(cmd, "/phone", true))
     {
-        ShowPhoneDialog(playerid);
+        SyncPlayerPhoneCef(playerid);
+        SyncPlayerBankCef(playerid);
+        SyncTwitFeedCef(playerid);
+        SyncTaxiStateCef(playerid);
+        SyncNearbyPlayersCef(playerid);
+        SendOpenUi(playerid, "phone");
         return 1;
     }
     if (!strcmp(cmd, "/m", true) || !strcmp(cmd, "/inv", true) || !strcmp(cmd, "/inventory", true))
     {
-        ShowInventoryDialog(playerid);
+        SyncPlayerInventoryCef(playerid);
+        SyncNearbyPlayersCef(playerid);
+        SendOpenUi(playerid, "inventory");
         return 1;
     }
     if (!strcmp(cmd, "/fashion", true))
@@ -3052,10 +3072,10 @@ public OnPlayerCommandText(playerid, cmdtext[])
         return 1;
     }
     if (!strcmp(cmd, "/bank", true))    { SyncPlayerBankCef(playerid); SendOpenUi(playerid, "bank"); return 1; }
-    if (!strcmp(cmd, "/contacts", true)){ OnDialogResponse(playerid, DLG_PHONE_MENU, 1, 3, ""); return 1; }
+    if (!strcmp(cmd, "/contacts", true)){ SyncPlayerPhoneCef(playerid); SendOpenUi(playerid, "contacts"); return 1; }
     if (!strcmp(cmd, "/shop", true) || !strcmp(cmd, "/toko", true)) { OpenShopUi(playerid, false); return 1; }
     if (!strcmp(cmd, "/elektronik", true) || !strcmp(cmd, "/tech", true)) { OpenShopUi(playerid, true); return 1; }
-    if (!strcmp(cmd, "/wa", true))      { OnDialogResponse(playerid, DLG_PHONE_MENU, 1, 2, ""); return 1; }
+    if (!strcmp(cmd, "/wa", true))      { SyncPlayerPhoneCef(playerid); SendOpenUi(playerid, "wa"); return 1; }
     if (!strcmp(cmd, "/taxi", true) || !strcmp(cmd, "/gojek", true))
     {
         SyncTaxiStateCef(playerid);
