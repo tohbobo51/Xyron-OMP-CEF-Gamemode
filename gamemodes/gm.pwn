@@ -47,6 +47,21 @@
 #define EV_INV_GIVE         12
 #define EV_NEARBY_PLAYERS   13
 #define EV_INV_USE          14
+#define EV_BANK_DATA        15
+#define EV_BANK_ACTION      16
+#define EV_TAXI_ORDER       17
+#define EV_TAXI_LIST        18
+#define EV_TAXI_ACTION      19
+#define EV_TAXI_DUTY        20
+#define EV_TWT_FEED         21
+#define EV_TWT_POST         22
+#define EV_AIRDROP          23
+#define EV_SHOP_OPEN        24
+#define EV_SHOP_BUY         25
+
+#define MAX_TWT_POSTS       20
+#define MAX_BANK_HIST       8
+#define MAX_AIRDROP_DIST    10.0
 
 #define MAX_DROP_DIST       3.5
 #define MAX_GIVE_DIST       4.0
@@ -100,7 +115,19 @@ enum
     ITEM_MONEY,
     ITEM_HANDCUFFS,
     ITEM_REPAIRKIT,
-    ITEM_LOCKPICK
+    ITEM_LOCKPICK,
+    ITEM_ROKOK,
+    ITEM_KOREK,
+    ITEM_KASUR,
+    ITEM_KOPI,
+    ITEM_PERBAN,
+    ITEM_SENTER,
+    ITEM_TABLET,
+    ITEM_BOOMBOX,
+    ITEM_POWERBANK,
+    ITEM_SMARTWATCH,
+    ITEM_KAMERA,
+    ITEM_HEADSET
 };
 
 enum eItemMeta
@@ -112,16 +139,28 @@ enum eItemMeta
 
 static const gItemMeta[][eItemMeta] =
 {
-    {"Kosong",       0,    0},
-    {"Roti Lapis",   200,  25},
-    {"Radio",        500,  150},
-    {"Ponsel",       200,  500},
-    {"Air Mineral",  500,  15},
-    {"KTP / ID",     50,   0},
-    {"Uang",         0,    1},
-    {"Borgol",       750,  350},
-    {"Repair Kit",   1000, 250},
-    {"Lockpick",     100,  120}
+    {"Kosong",         0,    0},
+    {"Roti Lapis",     200,  20000},
+    {"Radio HT",       500,  250000},
+    {"Ponsel",         200,  1500000},
+    {"Air Putih",      500,  10000},
+    {"KTP / ID",       50,   0},
+    {"Uang",           0,    1},
+    {"Borgol",         750,  350000},
+    {"Repair Kit",     1000, 250000},
+    {"Lockpick",       100,  120000},
+    {"Rokok",          50,   25000},
+    {"Korek Api",      30,   5000},
+    {"Kasur Lipat",    2500, 150000},
+    {"Kopi Panas",     250,  15000},
+    {"Perban",         100,  35000},
+    {"Senter",         300,  45000},
+    {"Tablet",         500,  3500000},
+    {"Boombox",        2000, 750000},
+    {"Powerbank",      250,  180000},
+    {"Smartwatch",     100,  650000},
+    {"Kamera Digital", 400,  900000},
+    {"Headset Gaming", 350,  420000}
 };
 
 // Destinasi GPS utama (LS / SF / LV)
@@ -211,6 +250,57 @@ enum eGroundDrop
 };
 
 new GroundDrops[MAX_GROUND_DROPS][eGroundDrop];
+
+// ======================== GOJEK / TAXI, TWT, BANK, TOKO ========================
+new bool:pTaxiDuty[MAX_PLAYERS];
+new bool:pTaxiOrdering[MAX_PLAYERS];
+new pTaxiNote[MAX_PLAYERS][64];
+new Float:pTaxiOrderX[MAX_PLAYERS];
+new Float:pTaxiOrderY[MAX_PLAYERS];
+new Float:pTaxiOrderZ[MAX_PLAYERS];
+new pTaxiDriver[MAX_PLAYERS];          // playerid driver yang menerima pesanan penumpang ini (-1 jika belum)
+new pTaxiTargetPassenger[MAX_PLAYERS]; // playerid penumpang yang sedang dijemput driver ini (-1 jika kosong)
+new bool:pTaxiRejected[MAX_PLAYERS][MAX_PLAYERS];
+
+new gTwitCount = 0;
+new gTwitId[MAX_TWT_POSTS];
+new gTwitNextId = 1;
+new gTwitAuthor[MAX_TWT_POSTS][MAX_PLAYER_NAME];
+new gTwitText[MAX_TWT_POSTS][120];
+new gTwitLikes[MAX_TWT_POSTS];
+
+new pBankHistCount[MAX_PLAYERS];
+new pBankHistTitle[MAX_PLAYERS][MAX_BANK_HIST][40];
+new pBankHistAmt[MAX_PLAYERS][MAX_BANK_HIST];
+
+enum eShopLoc {
+    sName[32],
+    bool:sElec,
+    Float:sX,
+    Float:sY,
+    Float:sZ
+};
+// 14 Toko 24/7 + 4 Toko Elektronik (sinkron dengan peta GTA 5 di APK!)
+static const gShopLocations[][eShopLoc] = {
+    {"24/7 Idlewood",        false,  1929.5, -1776.2, 13.5},
+    {"24/7 Vinewood",        false,  1315.4,  -898.6, 39.6},
+    {"24/7 Mulholland",      false,  1352.3, -1759.2, 13.5},
+    {"24/7 Commerce",        false,  1000.3,  -919.9, 42.3},
+    {"24/7 Marina",          false,   811.4, -1616.0, 13.5},
+    {"24/7 East Beach",      false,  2884.9, -1521.1, 11.1},
+    {"24/7 Blueberry",       false,   254.9,   -55.0,  1.6},
+    {"24/7 Palomino",        false,  2244.4,    -5.0, 26.5},
+    {"24/7 Dillimore",       false,   662.2,  -573.3, 16.3},
+    {"24/7 Angel Pine",      false, -2162.8, -2385.6, 30.6},
+    {"24/7 SF Juniper",      false, -2442.7,   754.8, 35.2},
+    {"24/7 SF Garcia",       false, -2225.4,   -80.2, 35.3},
+    {"24/7 LV Strip",        false,  2194.6,  1991.0, 12.3},
+    {"24/7 LV Creek",        false,  2884.8,  2453.2, 11.1},
+    {"Tech Zone LS",         true,   1466.2, -1742.5, 13.5},
+    {"Tech Zone Market",     true,   1124.2, -1489.0, 22.8},
+    {"Tech Zone SF",         true,  -1980.8,   138.0, 27.7},
+    {"Tech Zone LV",         true,   2104.5,  2257.6, 11.0}
+};
 
 new gHudTimer = -1;
 new gNeedsTimer = -1;
@@ -547,6 +637,180 @@ stock UpdateGroundDropLabel(dropIdx)
         GroundDrops[dropIdx][gdX], GroundDrops[dropIdx][gdY], GroundDrops[dropIdx][gdZ] + 0.45, 10.0, 0, false);
 }
 
+stock EscapeJsonSafe(const src[], dest[], destSize = sizeof(dest))
+{
+    new j = 0;
+    for (new i = 0; src[i] != EOS && j < destSize - 2; i++)
+    {
+        new c = src[i];
+        if (c == '"' || c == '\\')
+        {
+            if (j < destSize - 3) { dest[j++] = '\\'; dest[j++] = c; }
+        }
+        else if (c == '\n' || c == '\r')
+        {
+            dest[j++] = ' ';
+        }
+        else if (c >= 32)
+        {
+            dest[j++] = c;
+        }
+    }
+    dest[j] = EOS;
+}
+
+stock AddBankHistory(playerid, const title[], amount)
+{
+    if (playerid < 0 || playerid >= MAX_PLAYERS) return;
+    new maxIdx = (pBankHistCount[playerid] < MAX_BANK_HIST) ? pBankHistCount[playerid] : (MAX_BANK_HIST - 1);
+    for (new i = maxIdx; i > 0; i--)
+    {
+        format(pBankHistTitle[playerid][i], 40, "%s", pBankHistTitle[playerid][i - 1]);
+        pBankHistAmt[playerid][i] = pBankHistAmt[playerid][i - 1];
+    }
+    format(pBankHistTitle[playerid][0], 40, "%s", title);
+    pBankHistAmt[playerid][0] = amount;
+    if (pBankHistCount[playerid] < MAX_BANK_HIST) pBankHistCount[playerid]++;
+}
+
+stock SyncPlayerBankCef(playerid)
+{
+    if (!IsPlayerConnected(playerid)) return;
+    new json[1024], entry[112], esc[64];
+    format(json, sizeof(json), "{\"cash\":%d,\"bank\":%d,\"history\":[",
+           PlayerData[playerid][pMoney], PlayerData[playerid][pBank]);
+    for (new i = 0; i < pBankHistCount[playerid]; i++)
+    {
+        if (i > 0) strcat(json, ",");
+        EscapeJsonSafe(pBankHistTitle[playerid][i], esc, sizeof(esc));
+        format(entry, sizeof(entry), "{\"title\":\"%s\",\"amount\":%d}", esc, pBankHistAmt[playerid][i]);
+        if (strlen(json) + strlen(entry) + 8 < sizeof(json)) strcat(json, entry);
+    }
+    strcat(json, "]}");
+    SendApkCefPacket(playerid, EV_BANK_DATA, json);
+}
+
+stock SyncTaxiStateCef(playerid)
+{
+    if (!IsPlayerConnected(playerid)) return;
+    new json[1280], entry[192], name[MAX_PLAYER_NAME], escNote[96];
+    new Float:px, Float:py, Float:pz;
+    GetPlayerPos(playerid, px, py, pz);
+
+    new myStatus[16] = "idle";
+    new myDriverId = pTaxiDriver[playerid];
+    new myDriverName[MAX_PLAYER_NAME] = "";
+    if (pTaxiOrdering[playerid])
+    {
+        if (myDriverId != -1 && IsPlayerConnected(myDriverId))
+        {
+            format(myStatus, sizeof(myStatus), "accepted");
+            GetPlayerName(myDriverId, myDriverName, sizeof(myDriverName));
+        }
+        else format(myStatus, sizeof(myStatus), "waiting");
+    }
+
+    new targetPax = pTaxiTargetPassenger[playerid];
+    new targetJson[192] = "null";
+    if (targetPax != -1 && IsPlayerConnected(targetPax) && pTaxiOrdering[targetPax])
+    {
+        new tName[MAX_PLAYER_NAME];
+        GetPlayerName(targetPax, tName, sizeof(tName));
+        EscapeJsonSafe(pTaxiNote[targetPax], escNote, sizeof(escNote));
+        new Float:tx, Float:ty, Float:tz;
+        GetPlayerPos(targetPax, tx, ty, tz);
+        format(targetJson, sizeof(targetJson),
+               "{\"pid\":%d,\"name\":\"%s\",\"note\":\"%s\",\"x\":%.1f,\"y\":%.1f,\"z\":%.1f,\"d\":%.0f}",
+               targetPax, tName, escNote, tx, ty, tz, VectorSize(px - tx, py - ty, pz - tz));
+    }
+
+    format(json, sizeof(json),
+           "{\"duty\":%s,\"myStatus\":\"%s\",\"myDriverId\":%d,\"myDriverName\":\"%s\",\"activeJob\":%s,\"orders\":[",
+           pTaxiDuty[playerid] ? "true" : "false", myStatus, myDriverId, myDriverName, targetJson);
+
+    new count = 0;
+    if (pTaxiDuty[playerid])
+    {
+        for (new i = 0; i < MAX_PLAYERS; i++)
+        {
+            if (i == playerid || !IsPlayerConnected(i) || !pTaxiOrdering[i]) continue;
+            if (pTaxiDriver[i] != -1) continue;
+            if (pTaxiRejected[playerid][i]) continue;
+            GetPlayerName(i, name, sizeof(name));
+            EscapeJsonSafe(pTaxiNote[i], escNote, sizeof(escNote));
+            new Float:d = VectorSize(px - pTaxiOrderX[i], py - pTaxiOrderY[i], pz - pTaxiOrderZ[i]);
+            if (count > 0) strcat(json, ",");
+            format(entry, sizeof(entry),
+                   "{\"pid\":%d,\"name\":\"%s\",\"phone\":\"%s\",\"note\":\"%s\",\"d\":%.0f,\"x\":%.1f,\"y\":%.1f,\"z\":%.1f}",
+                   i, name, PlayerData[i][pPhoneNumber], escNote, d,
+                   pTaxiOrderX[i], pTaxiOrderY[i], pTaxiOrderZ[i]);
+            if (strlen(json) + strlen(entry) + 8 < sizeof(json))
+            {
+                strcat(json, entry);
+                count++;
+            }
+        }
+    }
+    strcat(json, "]}");
+    SendApkCefPacket(playerid, EV_TAXI_LIST, json);
+}
+
+stock BroadcastTaxiDrivers()
+{
+    for (new i = 0; i < MAX_PLAYERS; i++)
+    {
+        if (IsPlayerConnected(i) && PlayerData[i][pLoggedIn] && (pTaxiDuty[i] || pTaxiOrdering[i] || pTaxiTargetPassenger[i] != -1))
+        {
+            SyncTaxiStateCef(i);
+        }
+    }
+}
+
+stock SyncTwitFeedCef(playerid)
+{
+    if (!IsPlayerConnected(playerid)) return;
+    new json[1792], entry[200], escTxt[140];
+    strcat(json, "{\"posts\":[");
+    new startIdx = (gTwitCount > 10) ? (gTwitCount - 10) : 0;
+    new out = 0;
+    for (new i = gTwitCount - 1; i >= startIdx; i--)
+    {
+        EscapeJsonSafe(gTwitText[i], escTxt, sizeof(escTxt));
+        if (out > 0) strcat(json, ",");
+        format(entry, sizeof(entry), "{\"id\":%d,\"author\":\"%s\",\"text\":\"%s\",\"likes\":%d}",
+               gTwitId[i], gTwitAuthor[i], escTxt, gTwitLikes[i]);
+        if (strlen(json) + strlen(entry) + 8 < sizeof(json))
+        {
+            strcat(json, entry);
+            out++;
+        }
+    }
+    strcat(json, "]}");
+    SendApkCefPacket(playerid, EV_TWT_FEED, json);
+}
+
+stock BroadcastTwitFeed()
+{
+    for (new i = 0; i < MAX_PLAYERS; i++)
+    {
+        if (IsPlayerConnected(i) && PlayerData[i][pLoggedIn]) SyncTwitFeedCef(i);
+    }
+}
+
+stock OpenShopUi(playerid, bool:isElec)
+{
+    new json[96];
+    format(json, sizeof(json), "{\"mode\":\"%s\",\"cash\":%d}", isElec ? "elektronik" : "toko", PlayerData[playerid][pMoney]);
+    SendApkCefPacket(playerid, EV_SHOP_OPEN, json);
+}
+
+stock SendOpenUi(playerid, const uiName[])
+{
+    new json[64];
+    format(json, sizeof(json), "{\"ui\":\"%s\"}", uiName);
+    SendApkCefPacket(playerid, EV_UI_OPEN, json);
+}
+
 stock SyncPlayerGpsCef(playerid, bool:active, Float:x, Float:y, Float:z, const label[])
 {
     new json[192];
@@ -623,10 +887,10 @@ stock CreateGroundDrop(itemType, qty, Float:x, Float:y, Float:z)
 stock DestroyGroundDrop(dropIdx)
 {
     if (dropIdx < 0 || dropIdx >= MAX_GROUND_DROPS || !GroundDrops[dropIdx][gdActive]) return;
-    if (GroundDrops[dropIdx][gdPickupId] > 0) DestroyPickup(GroundDrops[dropIdx][gdPickupId]);
+    if (GroundDrops[dropIdx][gdPickupId] >= 0) DestroyPickup(GroundDrops[dropIdx][gdPickupId]);
     if (GroundDrops[dropIdx][gdLabel] != Text3D:INVALID_3DTEXT_ID) Delete3DTextLabel(GroundDrops[dropIdx][gdLabel]);
     GroundDrops[dropIdx][gdActive] = false;
-    GroundDrops[dropIdx][gdPickupId] = 0;
+    GroundDrops[dropIdx][gdPickupId] = -1;
     GroundDrops[dropIdx][gdLabel] = Text3D:INVALID_3DTEXT_ID;
 }
 
@@ -685,8 +949,18 @@ stock MySQL:ConnectMySqlSafe(const iniPath[])
     }
     else
     {
-        printf("[MYSQL] File %s tidak ditemukan!", iniPath);
-        return MYSQL_INVALID_HANDLE;
+        printf("[MYSQL] scriptfiles/%s tidak ada, mencoba root %s via mysql_connect_file...", iniPath, iniPath);
+        new MySQL:fb = mysql_connect_file(iniPath);
+        if (fb == MYSQL_INVALID_HANDLE || mysql_errno(fb) != 0)
+        {
+            printf("[MYSQL] GAGAL fallback root %s! errno=%d (Tips: salin mysql.ini ke folder scriptfiles/mysql.ini jika password ada tanda '=')",
+                   iniPath, mysql_errno(fb));
+        }
+        else
+        {
+            printf("[MYSQL] Berhasil terkoneksi via root %s!", iniPath);
+        }
+        return fb;
     }
 
     new MySQLOpt:opt = mysql_init_options();
@@ -775,6 +1049,14 @@ stock ResetPlayerData(playerid)
     PlayerData[playerid][pInvType][5] = ITEM_HANDCUFFS; PlayerData[playerid][pInvQty][5] = 1;
     PlayerData[playerid][pInvType][6] = ITEM_REPAIRKIT; PlayerData[playerid][pInvQty][6] = 1;
     PlayerData[playerid][pInvType][7] = ITEM_LOCKPICK;  PlayerData[playerid][pInvQty][7] = 3;
+
+    pTaxiDuty[playerid] = false;
+    pTaxiOrdering[playerid] = false;
+    pTaxiNote[playerid][0] = EOS;
+    pTaxiDriver[playerid] = -1;
+    pTaxiTargetPassenger[playerid] = -1;
+    for (new j = 0; j < MAX_PLAYERS; j++) pTaxiRejected[playerid][j] = false;
+    pBankHistCount[playerid] = 0;
 }
 
 stock LogPhoneMessage(const senderName[], const senderNum[], const targetNum[], const channel[], const msg[])
@@ -1297,6 +1579,50 @@ stock UsePlayerItemByType(playerid, itemType)
             SyncPlayerInventoryCef(playerid);
             return 1;
         }
+        case ITEM_ROKOK:
+        {
+            if (!RemovePlayerItem(playerid, ITEM_ROKOK, 1))
+                return SendClientMessage(playerid, 0xEF4444FF, "[INV] Kamu tidak punya Rokok.");
+            PlayerData[playerid][pStress] = (PlayerData[playerid][pStress] - 25 < 0) ? 0 : (PlayerData[playerid][pStress] - 25);
+            ApplyAnimation(playerid, "SMOKING", "M_SMK_IN", 4.1, false, false, false, false, 0);
+            SendClientMessage(playerid, 0xF59E0BFF, "[INV] Kamu merokok (-25 stres).");
+            SyncPlayerHud(playerid);
+            SyncPlayerInventoryCef(playerid);
+            return 1;
+        }
+        case ITEM_KOPI:
+        {
+            if (!RemovePlayerItem(playerid, ITEM_KOPI, 1))
+                return SendClientMessage(playerid, 0xEF4444FF, "[INV] Kamu tidak punya Kopi Panas.");
+            PlayerData[playerid][pSleep] = (PlayerData[playerid][pSleep] + 35 > 100) ? 100 : (PlayerData[playerid][pSleep] + 35);
+            PlayerData[playerid][pThirst] = (PlayerData[playerid][pThirst] + 15 > 100) ? 100 : (PlayerData[playerid][pThirst] + 15);
+            SendClientMessage(playerid, 0xF59E0BFF, "[INV] Kamu meminum Kopi Panas (+35 energi, +15 haus).");
+            SyncPlayerHud(playerid);
+            SyncPlayerInventoryCef(playerid);
+            return 1;
+        }
+        case ITEM_PERBAN:
+        {
+            if (!RemovePlayerItem(playerid, ITEM_PERBAN, 1))
+                return SendClientMessage(playerid, 0xEF4444FF, "[INV] Kamu tidak punya Perban.");
+            new Float:hp;
+            GetPlayerHealth(playerid, hp);
+            SetPlayerHealth(playerid, (hp + 40.0 > 100.0) ? 100.0 : (hp + 40.0));
+            SendClientMessage(playerid, 0x22C55EFF, "[INV] Kamu memakai Perban (+40 HP).");
+            SyncPlayerHud(playerid);
+            SyncPlayerInventoryCef(playerid);
+            return 1;
+        }
+        case ITEM_KASUR:
+        {
+            PlayerData[playerid][pSleep] = 100;
+            PlayerData[playerid][pStress] = 0;
+            ApplyAnimation(playerid, "CRACK", "CRCKIDLE2", 4.1, false, false, false, false, 0);
+            SendClientMessage(playerid, 0x38BDF8FF, "[INV] Kamu beristirahat di Kasur Lipat (energi 100%, stres 0%).");
+            SyncPlayerHud(playerid);
+            SyncPlayerInventoryCef(playerid);
+            return 1;
+        }
         case ITEM_LOCKPICK:
         {
             new vid = GetNearestVehicle(playerid, 5.0);
@@ -1356,13 +1682,33 @@ public OnGameModeInit()
     for (new i = 0; i < MAX_GROUND_DROPS; i++)
     {
         GroundDrops[i][gdActive] = false;
-        GroundDrops[i][gdPickupId] = 0;
+        GroundDrops[i][gdPickupId] = -1;
         GroundDrops[i][gdLabel] = Text3D:INVALID_3DTEXT_ID;
     }
 
     // Kelas player default (wajib agar tidak macet di titik 0,0,0 Blueberry Farm)
     AddPlayerClass(29, DEFAULT_SPAWN_X, DEFAULT_SPAWN_Y, DEFAULT_SPAWN_Z, DEFAULT_SPAWN_A,
                    WEAPON_FIST, 0, WEAPON_FIST, 0, WEAPON_FIST, 0);
+
+    // Pickup & Label 3D Toko 24/7 (14) + Toko Elektronik (4)
+    for (new si = 0; si < sizeof(gShopLocations); si++)
+    {
+        new mdl = gShopLocations[si][sElec] ? 1274 : 1272;
+        CreatePickup(mdl, 1, gShopLocations[si][sX], gShopLocations[si][sY], gShopLocations[si][sZ], 0);
+        new slbl[96];
+        if (gShopLocations[si][sElec])
+            format(slbl, sizeof(slbl), "{38BDF8}[TOKO ELEKTRONIK]\n{FFFFFF}%s\n{AAAAAA}Ketik /elektronik", gShopLocations[si][sName]);
+        else
+            format(slbl, sizeof(slbl), "{22C55E}[TOKO 24/7]\n{FFFFFF}%s\n{AAAAAA}Ketik /toko", gShopLocations[si][sName]);
+        Create3DTextLabel(slbl, 0xFFFFFFFF, gShopLocations[si][sX], gShopLocations[si][sY], gShopLocations[si][sZ] + 0.65, 18.0, 0, false);
+    }
+
+    // Seed 1 postingan awal di X/Twit
+    gTwitCount = 1;
+    gTwitId[0] = gTwitNextId++;
+    format(gTwitAuthor[0], MAX_PLAYER_NAME, "Xyron_News");
+    format(gTwitText[0], 120, "Selamat datang di Xyron Roleplay! Gunakan aplikasi Gojek, Bank & GPS langsung dari HP.");
+    gTwitLikes[0] = 5;
 
     // Kendaraan starter di Pershing Square / Grove Street
     AddStaticVehicle(560, 1492.5, -1732.0, 13.4, 90.0, 3, 1);  // Sultan
@@ -1477,6 +1823,20 @@ public OnPlayerDisconnect(playerid, reason)
     {
         SaveAccount(playerid);
     }
+    if (pTaxiOrdering[playerid] && pTaxiDriver[playerid] != -1)
+    {
+        new drv = pTaxiDriver[playerid];
+        if (IsPlayerConnected(drv))
+        {
+            pTaxiTargetPassenger[drv] = -1;
+            DisablePlayerCheckpoint(drv);
+            SendClientMessage(drv, 0xF59E0BFF, "[GOJEK] Penumpang keluar dari server.");
+        }
+    }
+    pTaxiOrdering[playerid] = false;
+    pTaxiDuty[playerid] = false;
+    pTaxiDriver[playerid] = -1;
+    pTaxiTargetPassenger[playerid] = -1;
     if (PlayerData[playerid][pPersonalVeh] != INVALID_VEHICLE_ID)
     {
         DestroyVehicle(PlayerData[playerid][pPersonalVeh]);
@@ -1554,7 +1914,372 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                 case EV_HUD_SYNC: SyncPlayerHud(playerid);
                 case EV_INV_SYNC: SyncPlayerInventoryCef(playerid);
                 case EV_NEARBY_PLAYERS: SyncNearbyPlayersCef(playerid);
-                case EV_GPS_SET:  ShowGpsDialog(playerid);
+                case EV_GPS_SET:
+                {
+                    new Node:node, act = 1;
+                    new Float:gx = 0.0, Float:gy = 0.0, Float:gz = 13.5, glbl[48];
+                    glbl[0] = EOS;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        new bool:bAct = true;
+                        if (JSON_GetBool(node, "active", bAct) == 0) act = bAct ? 1 : 0;
+                        JSON_GetFloat(node, "x", gx);
+                        JSON_GetFloat(node, "y", gy);
+                        JSON_GetFloat(node, "z", gz);
+                        JSON_GetString(node, "label", glbl, sizeof(glbl));
+                        JSON_Cleanup(node);
+                    }
+                    if (!act)
+                    {
+                        PlayerData[playerid][pGpsActive] = false;
+                        DisablePlayerCheckpoint(playerid);
+                        SyncPlayerGpsCef(playerid, false, 0.0, 0.0, 0.0, "");
+                        SendClientMessage(playerid, 0x94A3B8FF, "[GPS] Rute GPS dihapus.");
+                    }
+                    else if (gx != 0.0 || gy != 0.0)
+                    {
+                        PlayerData[playerid][pGpsActive] = true;
+                        SetPlayerCheckpoint(playerid, gx, gy, gz, 5.0);
+                        SyncPlayerGpsCef(playerid, true, gx, gy, gz, glbl);
+                        new msg[96];
+                        format(msg, sizeof(msg), "[GPS] Rute diarahkan ke: %s", glbl[0] ? glbl : "Titik Peta");
+                        SendClientMessage(playerid, 0xFACC15FF, msg);
+                    }
+                }
+                case EV_BANK_DATA: SyncPlayerBankCef(playerid);
+                case EV_BANK_ACTION:
+                {
+                    new Node:node, act[16], amt = 0, target = INVALID_PLAYER_ID;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetString(node, "act", act, sizeof(act));
+                        JSON_GetInt(node, "amt", amt);
+                        JSON_GetInt(node, "to", target);
+                        JSON_Cleanup(node);
+                    }
+                    if (amt <= 0)
+                    {
+                        SendClientMessage(playerid, 0xEF4444FF, "[BANK] Nominal harus lebih dari 0.");
+                    }
+                    else if (!strcmp(act, "deposit", true))
+                    {
+                        if (amt > PlayerData[playerid][pMoney])
+                            SendClientMessage(playerid, 0xEF4444FF, "[BANK] Uang tunai tidak cukup.");
+                        else
+                        {
+                            GivePlayerCash(playerid, -amt);
+                            PlayerData[playerid][pBank] += amt;
+                            AddBankHistory(playerid, "Setor Tunai", amt);
+                            SendClientMessage(playerid, 0x22C55EFF, "[BANK] Setor tunai berhasil!");
+                            SyncPlayerHud(playerid);
+                            SyncPlayerInventoryCef(playerid);
+                        }
+                    }
+                    else if (!strcmp(act, "withdraw", true))
+                    {
+                        if (amt > PlayerData[playerid][pBank])
+                            SendClientMessage(playerid, 0xEF4444FF, "[BANK] Saldo bank tidak cukup.");
+                        else
+                        {
+                            PlayerData[playerid][pBank] -= amt;
+                            GivePlayerCash(playerid, amt);
+                            AddBankHistory(playerid, "Tarik Tunai", -amt);
+                            SendClientMessage(playerid, 0x22C55EFF, "[BANK] Tarik tunai berhasil!");
+                            SyncPlayerHud(playerid);
+                            SyncPlayerInventoryCef(playerid);
+                        }
+                    }
+                    else if (!strcmp(act, "transfer", true))
+                    {
+                        if (target == playerid || target < 0 || target >= MAX_PLAYERS || !IsPlayerConnected(target) || !PlayerData[target][pLoggedIn])
+                            SendClientMessage(playerid, 0xEF4444FF, "[BANK] ID penerima tidak valid / offline.");
+                        else if (amt > PlayerData[playerid][pBank])
+                            SendClientMessage(playerid, 0xEF4444FF, "[BANK] Saldo bank tidak cukup.");
+                        else
+                        {
+                            new sName[MAX_PLAYER_NAME], tName[MAX_PLAYER_NAME], hTxt[40], msg[128];
+                            GetPlayerName(playerid, sName, sizeof(sName));
+                            GetPlayerName(target, tName, sizeof(tName));
+                            PlayerData[playerid][pBank] -= amt;
+                            PlayerData[target][pBank] += amt;
+                            format(hTxt, sizeof(hTxt), "Ke %s", tName);
+                            AddBankHistory(playerid, hTxt, -amt);
+                            format(hTxt, sizeof(hTxt), "Dari %s", sName);
+                            AddBankHistory(target, hTxt, amt);
+                            format(msg, sizeof(msg), "[BANK] Transfer Rp %d ke %s (ID %d) berhasil!", amt, tName, target);
+                            SendClientMessage(playerid, 0x22C55EFF, msg);
+                            format(msg, sizeof(msg), "[BANK] Menerima transfer Rp %d dari %s (ID %d).", amt, sName, playerid);
+                            SendClientMessage(target, 0x22C55EFF, msg);
+                            SyncPlayerBankCef(target);
+                        }
+                    }
+                    SyncPlayerBankCef(playerid);
+                }
+                case EV_TAXI_LIST: SyncTaxiStateCef(playerid);
+                case EV_TAXI_DUTY:
+                {
+                    new Node:node, bool:on = false;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetBool(node, "on", on);
+                        JSON_Cleanup(node);
+                    }
+                    pTaxiDuty[playerid] = on;
+                    if (!on && pTaxiTargetPassenger[playerid] != -1)
+                    {
+                        new pax = pTaxiTargetPassenger[playerid];
+                        if (IsPlayerConnected(pax)) pTaxiDriver[pax] = -1;
+                        pTaxiTargetPassenger[playerid] = -1;
+                        DisablePlayerCheckpoint(playerid);
+                    }
+                    SendClientMessage(playerid, 0xFACC15FF, on ? "[GOJEK] Mode Driver ON-DUTY! Siap menerima orderan." : "[GOJEK] Mode Driver OFF-DUTY.");
+                    BroadcastTaxiDrivers();
+                    SyncTaxiStateCef(playerid);
+                }
+                case EV_TAXI_ORDER:
+                {
+                    new Node:node, note[64];
+                    note[0] = EOS;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetString(node, "note", note, sizeof(note));
+                        JSON_Cleanup(node);
+                    }
+                    new Float:px, Float:py, Float:pz;
+                    GetPlayerPos(playerid, px, py, pz);
+                    pTaxiOrdering[playerid] = true;
+                    pTaxiDriver[playerid] = -1;
+                    pTaxiOrderX[playerid] = px;
+                    pTaxiOrderY[playerid] = py;
+                    pTaxiOrderZ[playerid] = pz;
+                    format(pTaxiNote[playerid], 64, "%s", note[0] ? note : "Jemput saya di lokasi ini");
+                    for (new d = 0; d < MAX_PLAYERS; d++) pTaxiRejected[d][playerid] = false;
+
+                    new name[MAX_PLAYER_NAME], msg[144];
+                    GetPlayerName(playerid, name, sizeof(name));
+                    format(msg, sizeof(msg), "[GOJEK] Order baru dari %s (ID %d): %s", name, playerid, pTaxiNote[playerid]);
+                    new onlineDrivers = 0;
+                    for (new d = 0; d < MAX_PLAYERS; d++)
+                    {
+                        if (IsPlayerConnected(d) && pTaxiDuty[d] && d != playerid)
+                        {
+                            SendClientMessage(d, 0xFACC15FF, msg);
+                            onlineDrivers++;
+                        }
+                    }
+                    format(msg, sizeof(msg), "[GOJEK] Pesanan dikirim! Driver online: %d", onlineDrivers);
+                    SendClientMessage(playerid, 0x22C55EFF, msg);
+                    BroadcastTaxiDrivers();
+                    SyncTaxiStateCef(playerid);
+                }
+                case EV_TAXI_ACTION:
+                {
+                    new Node:node, act[16], pid = -1;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetString(node, "act", act, sizeof(act));
+                        JSON_GetInt(node, "pid", pid);
+                        JSON_Cleanup(node);
+                    }
+                    if (!strcmp(act, "cancel", true))
+                    {
+                        if (pTaxiDriver[playerid] != -1 && IsPlayerConnected(pTaxiDriver[playerid]))
+                        {
+                            new drv = pTaxiDriver[playerid];
+                            pTaxiTargetPassenger[drv] = -1;
+                            DisablePlayerCheckpoint(drv);
+                            SendClientMessage(drv, 0xF59E0BFF, "[GOJEK] Penumpang membatalkan pesanan.");
+                            SyncTaxiStateCef(drv);
+                        }
+                        pTaxiOrdering[playerid] = false;
+                        pTaxiDriver[playerid] = -1;
+                        SendClientMessage(playerid, 0x94A3B8FF, "[GOJEK] Pesanan dibatalkan.");
+                    }
+                    else if (!strcmp(act, "reject", true))
+                    {
+                        if (pid >= 0 && pid < MAX_PLAYERS) pTaxiRejected[playerid][pid] = true;
+                        SendClientMessage(playerid, 0x94A3B8FF, "[GOJEK] Orderan dilewati/ditolak.");
+                    }
+                    else if (!strcmp(act, "accept", true))
+                    {
+                        if (pid >= 0 && pid < MAX_PLAYERS && IsPlayerConnected(pid) && pTaxiOrdering[pid] && pTaxiDriver[pid] == -1)
+                        {
+                            pTaxiDriver[pid] = playerid;
+                            pTaxiTargetPassenger[playerid] = pid;
+                            new Float:tx, Float:ty, Float:tz;
+                            GetPlayerPos(pid, tx, ty, tz);
+                            pTaxiOrderX[pid] = tx; pTaxiOrderY[pid] = ty; pTaxiOrderZ[pid] = tz;
+                            PlayerData[playerid][pGpsActive] = true;
+                            SetPlayerCheckpoint(playerid, tx, ty, tz, 6.0);
+                            new pName[MAX_PLAYER_NAME], dName[MAX_PLAYER_NAME], msg[128];
+                            GetPlayerName(pid, pName, sizeof(pName));
+                            GetPlayerName(playerid, dName, sizeof(dName));
+                            format(msg, sizeof(msg), "Jemput %s", pName);
+                            SyncPlayerGpsCef(playerid, true, tx, ty, tz, msg);
+                            format(msg, sizeof(msg), "[GOJEK] Order diterima! ShareLoc %s (ID %d) aktif di GPS.", pName, pid);
+                            SendClientMessage(playerid, 0x22C55EFF, msg);
+                            format(msg, sizeof(msg), "[GOJEK] Driver %s (ID %d) mengonfirmasi pesananmu!", dName, playerid);
+                            SendClientMessage(pid, 0x22C55EFF, msg);
+                            SyncTaxiStateCef(pid);
+                        }
+                        else
+                        {
+                            SendClientMessage(playerid, 0xEF4444FF, "[GOJEK] Pesanan sudah diambil / dibatalkan.");
+                        }
+                    }
+                    else if (!strcmp(act, "complete", true))
+                    {
+                        new pax = pTaxiTargetPassenger[playerid];
+                        if (pax != -1 && IsPlayerConnected(pax))
+                        {
+                            pTaxiOrdering[pax] = false;
+                            pTaxiDriver[pax] = -1;
+                            SendClientMessage(pax, 0x22C55EFF, "[GOJEK] Driver sudah sampai! Terima kasih.");
+                            SyncTaxiStateCef(pax);
+                        }
+                        pTaxiTargetPassenger[playerid] = -1;
+                        DisablePlayerCheckpoint(playerid);
+                        PlayerData[playerid][pGpsActive] = false;
+                        SyncPlayerGpsCef(playerid, false, 0.0, 0.0, 0.0, "");
+                        SendClientMessage(playerid, 0x22C55EFF, "[GOJEK] Pesanan selesai!");
+                    }
+                    BroadcastTaxiDrivers();
+                    SyncTaxiStateCef(playerid);
+                }
+                case EV_TWT_FEED: SyncTwitFeedCef(playerid);
+                case EV_TWT_POST:
+                {
+                    new Node:node, act[16], twtTxt[120], tid = -1;
+                    act[0] = EOS; twtTxt[0] = EOS;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetString(node, "act", act, sizeof(act));
+                        JSON_GetString(node, "text", twtTxt, sizeof(twtTxt));
+                        JSON_GetInt(node, "id", tid);
+                        JSON_Cleanup(node);
+                    }
+                    if (!strcmp(act, "like", true))
+                    {
+                        for (new i = 0; i < gTwitCount; i++)
+                        {
+                            if (gTwitId[i] == tid) { gTwitLikes[i]++; break; }
+                        }
+                        BroadcastTwitFeed();
+                    }
+                    else if (strlen(twtTxt) > 0)
+                    {
+                        new name[MAX_PLAYER_NAME], msg[160];
+                        GetPlayerName(playerid, name, sizeof(name));
+                        if (gTwitCount >= MAX_TWT_POSTS)
+                        {
+                            for (new i = 0; i < MAX_TWT_POSTS - 1; i++)
+                            {
+                                gTwitId[i] = gTwitId[i + 1];
+                                format(gTwitAuthor[i], MAX_PLAYER_NAME, "%s", gTwitAuthor[i + 1]);
+                                format(gTwitText[i], 120, "%s", gTwitText[i + 1]);
+                                gTwitLikes[i] = gTwitLikes[i + 1];
+                            }
+                            gTwitCount = MAX_TWT_POSTS - 1;
+                        }
+                        gTwitId[gTwitCount] = gTwitNextId++;
+                        format(gTwitAuthor[gTwitCount], MAX_PLAYER_NAME, "%s", name);
+                        format(gTwitText[gTwitCount], 120, "%s", twtTxt);
+                        gTwitLikes[gTwitCount] = 0;
+                        gTwitCount++;
+                        format(msg, sizeof(msg), "[X] @%s: %s", name, twtTxt);
+                        SendClientMessageToAll(0x38BDF8FF, msg);
+                        LogPhoneMessage(name, PlayerData[playerid][pPhoneNumber], "ALL", "twt", twtTxt);
+                        BroadcastTwitFeed();
+                    }
+                }
+                case EV_AIRDROP:
+                {
+                    new Node:node, target = -1, kind[24], label[64];
+                    kind[0] = EOS; label[0] = EOS;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetInt(node, "to", target);
+                        JSON_GetString(node, "kind", kind, sizeof(kind));
+                        JSON_GetString(node, "label", label, sizeof(label));
+                        JSON_Cleanup(node);
+                    }
+                    if (target == playerid || target < 0 || target >= MAX_PLAYERS || !IsPlayerConnected(target))
+                    {
+                        SendClientMessage(playerid, 0xEF4444FF, "[AIRDROP] Perangkat tujuan tidak ditemukan.");
+                    }
+                    else
+                    {
+                        new Float:px, Float:py, Float:pz, Float:ox, Float:oy, Float:oz;
+                        GetPlayerPos(playerid, px, py, pz);
+                        GetPlayerPos(target, ox, oy, oz);
+                        if (VectorSize(px - ox, py - oy, pz - oz) > MAX_AIRDROP_DIST)
+                        {
+                            SendClientMessage(playerid, 0xEF4444FF, "[AIRDROP] Perangkat terlalu jauh (maks 10m).");
+                        }
+                        else
+                        {
+                            new sName[MAX_PLAYER_NAME], escLbl[96], outJson[220];
+                            GetPlayerName(playerid, sName, sizeof(sName));
+                            EscapeJsonSafe(label, escLbl, sizeof(escLbl));
+                            format(outJson, sizeof(outJson),
+                                   "{\"fromId\":%d,\"fromName\":\"%s\",\"fromPhone\":\"%s\",\"kind\":\"%s\",\"label\":\"%s\"}",
+                                   playerid, sName, PlayerData[playerid][pPhoneNumber], kind[0] ? kind : "contact", escLbl);
+                            SendApkCefPacket(target, EV_AIRDROP, outJson);
+                            SendClientMessage(playerid, 0x38BDF8FF, "[AIRDROP] Berhasil dikirim ke perangkat terdekat!");
+                        }
+                    }
+                }
+                case EV_SHOP_OPEN:
+                {
+                    new Node:node, mode[16];
+                    mode[0] = EOS;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetString(node, "mode", mode, sizeof(mode));
+                        JSON_Cleanup(node);
+                    }
+                    OpenShopUi(playerid, !strcmp(mode, "elektronik", true));
+                }
+                case EV_SHOP_BUY:
+                {
+                    new Node:node, itemType = 0, qty = 1, mode[16];
+                    mode[0] = EOS;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetInt(node, "t", itemType);
+                        JSON_GetInt(node, "q", qty);
+                        JSON_GetString(node, "mode", mode, sizeof(mode));
+                        JSON_Cleanup(node);
+                    }
+                    if (qty <= 0) qty = 1;
+                    if (qty > 20) qty = 20;
+                    if (itemType <= ITEM_NONE || itemType >= sizeof(gItemMeta) || gItemMeta[itemType][imPrice] <= 0)
+                    {
+                        SendClientMessage(playerid, 0xEF4444FF, "[TOKO] Barang tidak valid.");
+                    }
+                    else
+                    {
+                        new total = gItemMeta[itemType][imPrice] * qty;
+                        if (PlayerData[playerid][pMoney] < total)
+                        {
+                            SendClientMessage(playerid, 0xEF4444FF, "[TOKO] Uang tunai tidak cukup!");
+                        }
+                        else if (!AddPlayerItem(playerid, itemType, qty))
+                        {
+                            SendClientMessage(playerid, 0xEF4444FF, "[TOKO] Tas kamu penuh / terlalu berat!");
+                        }
+                        else
+                        {
+                            GivePlayerCash(playerid, -total);
+                            new msg[128];
+                            format(msg, sizeof(msg), "[TOKO] Membeli %dx %s seharga Rp %d.", qty, gItemMeta[itemType][imName], total);
+                            SendClientMessage(playerid, 0x22C55EFF, msg);
+                            SyncPlayerHud(playerid);
+                            SyncPlayerInventoryCef(playerid);
+                        }
+                    }
+                    OpenShopUi(playerid, !strcmp(mode, "elektronik", true));
+                }
                 case EV_UI_OPEN:
                 {
                     if (strfind(json, "phone") != -1) ShowPhoneDialog(playerid);
@@ -2317,7 +3042,7 @@ public OnPlayerCommandText(playerid, cmdtext[])
     }
 
     // ---- Phone Apps (dipanggil dari celular/index.html) ----
-    if (!strcmp(cmd, "/gps", true))     { ShowGpsDialog(playerid); return 1; }
+    if (!strcmp(cmd, "/gps", true))     { SendOpenUi(playerid, "gps"); return 1; }
     if (!strcmp(cmd, "/cleargps", true))
     {
         PlayerData[playerid][pGpsActive] = false;
@@ -2326,16 +3051,23 @@ public OnPlayerCommandText(playerid, cmdtext[])
         SendClientMessage(playerid, 0x94A3B8FF, "[GPS] Rute GPS dihapus.");
         return 1;
     }
-    if (!strcmp(cmd, "/bank", true))    { OnDialogResponse(playerid, DLG_PHONE_MENU, 1, 0, ""); return 1; }
+    if (!strcmp(cmd, "/bank", true))    { SyncPlayerBankCef(playerid); SendOpenUi(playerid, "bank"); return 1; }
     if (!strcmp(cmd, "/contacts", true)){ OnDialogResponse(playerid, DLG_PHONE_MENU, 1, 3, ""); return 1; }
-    if (!strcmp(cmd, "/shop", true))    { OnDialogResponse(playerid, DLG_PHONE_MENU, 1, 4, ""); return 1; }
+    if (!strcmp(cmd, "/shop", true) || !strcmp(cmd, "/toko", true)) { OpenShopUi(playerid, false); return 1; }
+    if (!strcmp(cmd, "/elektronik", true) || !strcmp(cmd, "/tech", true)) { OpenShopUi(playerid, true); return 1; }
     if (!strcmp(cmd, "/wa", true))      { OnDialogResponse(playerid, DLG_PHONE_MENU, 1, 2, ""); return 1; }
-    if (!strcmp(cmd, "/taxi", true))
+    if (!strcmp(cmd, "/taxi", true) || !strcmp(cmd, "/gojek", true))
     {
-        new name[MAX_PLAYER_NAME], msg[128];
-        GetPlayerName(playerid, name, sizeof(name));
-        format(msg, sizeof(msg), "[UBER/TAXI] %s (%s) membutuhkan jemputan!", name, PlayerData[playerid][pPhoneNumber]);
-        SendClientMessageToAll(0xFACC15FF, msg);
+        SyncTaxiStateCef(playerid);
+        SendOpenUi(playerid, "uber");
+        return 1;
+    }
+    if (!strcmp(cmd, "/kerjataxi", true))
+    {
+        pTaxiDuty[playerid] = !pTaxiDuty[playerid];
+        SendClientMessage(playerid, 0xFACC15FF, pTaxiDuty[playerid] ? "[GOJEK] Kamu sekarang ON-DUTY sebagai Driver!" : "[GOJEK] Kamu sekarang OFF-DUTY.");
+        BroadcastTaxiDrivers();
+        SyncTaxiStateCef(playerid);
         return 1;
     }
     if (!strcmp(cmd, "/iklan", true))
@@ -2350,12 +3082,29 @@ public OnPlayerCommandText(playerid, cmdtext[])
     }
     if (!strcmp(cmd, "/twt", true))
     {
-        if (!strlen(params)) return SendClientMessage(playerid, 0x38BDF8FF, "[X] Gunakan: /twt [pesan]");
+        if (!strlen(params)) { SyncTwitFeedCef(playerid); SendOpenUi(playerid, "x"); return 1; }
         new name[MAX_PLAYER_NAME], msg[160];
         GetPlayerName(playerid, name, sizeof(name));
+        if (gTwitCount >= MAX_TWT_POSTS)
+        {
+            for (new i = 0; i < MAX_TWT_POSTS - 1; i++)
+            {
+                gTwitId[i] = gTwitId[i + 1];
+                format(gTwitAuthor[i], MAX_PLAYER_NAME, "%s", gTwitAuthor[i + 1]);
+                format(gTwitText[i], 120, "%s", gTwitText[i + 1]);
+                gTwitLikes[i] = gTwitLikes[i + 1];
+            }
+            gTwitCount = MAX_TWT_POSTS - 1;
+        }
+        gTwitId[gTwitCount] = gTwitNextId++;
+        format(gTwitAuthor[gTwitCount], MAX_PLAYER_NAME, "%s", name);
+        format(gTwitText[gTwitCount], 120, "%s", params);
+        gTwitLikes[gTwitCount] = 0;
+        gTwitCount++;
         format(msg, sizeof(msg), "[X] @%s: %s", name, params);
         SendClientMessageToAll(0x38BDF8FF, msg);
         LogPhoneMessage(name, PlayerData[playerid][pPhoneNumber], "ALL", "twt", params);
+        BroadcastTwitFeed();
         return 1;
     }
     if (!strcmp(cmd, "/call", true))
@@ -2386,13 +3135,8 @@ public OnPlayerCommandText(playerid, cmdtext[])
     }
     if (!strcmp(cmd, "/airdrop", true))
     {
-        new target = GetNearestPlayer(playerid, 8.0);
-        if (target == INVALID_PLAYER_ID) return SendClientMessage(playerid, 0x94A3B8FF, "[AIRDROP] Tidak ada perangkat di dekatmu.");
-        new name[MAX_PLAYER_NAME], msg[128];
-        GetPlayerName(playerid, name, sizeof(name));
-        format(msg, sizeof(msg), "[AIRDROP] %s membagikan nomor HP: %s", name, PlayerData[playerid][pPhoneNumber]);
-        SendClientMessage(target, 0x38BDF8FF, msg);
-        SendClientMessage(playerid, 0x38BDF8FF, "[AIRDROP] Kontak berhasil dikirim ke perangkat terdekat.");
+        SyncNearbyPlayersCef(playerid);
+        SendOpenUi(playerid, "airdrop");
         return 1;
     }
     if (!strcmp(cmd, "/cam", true))
