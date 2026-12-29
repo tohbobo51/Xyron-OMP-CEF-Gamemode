@@ -20,6 +20,12 @@
 #define SERVER_NAME         "Xyron Roleplay | Open.MP CEF"
 #define SERVER_VERSION      "1.0.0"
 
+// Spawn default: Bandara Los Santos (LSIA)
+#define DEFAULT_SPAWN_X     1642.5931
+#define DEFAULT_SPAWN_Y     -2241.2385
+#define DEFAULT_SPAWN_Z     13.5468
+#define DEFAULT_SPAWN_A     0.0
+
 // Packet ID untuk bridge APK langsung (cocok dengan netgame.cpp / sistemas.cpp: ID_CUSTOM_CEF = 252)
 #define PKT_CUSTOM_CEF      252
 // Packet ID untuk SAMPMobileCef.inc (dipisah agar tidak bentrok dengan 252)
@@ -69,7 +75,8 @@ enum
     DLG_CONTACT_ADD,
     DLG_SMS_SEND,
     DLG_WA_MENU,
-    DLG_WA_BROADCAST
+    DLG_WA_BROADCAST,
+    DLG_MYSQL_GUEST
 };
 
 // Tipe Item Inventory
@@ -514,10 +521,10 @@ stock ResetPlayerData(playerid)
     PlayerData[playerid][pBank] = 15000;
     PlayerData[playerid][pSkin] = 29;
     PlayerData[playerid][pScore] = 1;
-    PlayerData[playerid][pPosX] = 1480.8;
-    PlayerData[playerid][pPosY] = -1749.2;
-    PlayerData[playerid][pPosZ] = 15.4;
-    PlayerData[playerid][pPosA] = 0.0;
+    PlayerData[playerid][pPosX] = DEFAULT_SPAWN_X;
+    PlayerData[playerid][pPosY] = DEFAULT_SPAWN_Y;
+    PlayerData[playerid][pPosZ] = DEFAULT_SPAWN_Z;
+    PlayerData[playerid][pPosA] = DEFAULT_SPAWN_A;
     format(PlayerData[playerid][pPhoneNumber], 16, "0812-%04d", 1000 + random(8999));
     PlayerData[playerid][pRadioFreq] = 100;
     PlayerData[playerid][pRadioOn] = false;
@@ -635,14 +642,40 @@ stock SaveAccount(playerid)
     }
 }
 
+forward OnLoginCameraTimer(playerid);
+public OnLoginCameraTimer(playerid)
+{
+    if (!IsPlayerConnected(playerid) || PlayerData[playerid][pLoggedIn]) return 1;
+    SetPlayerInterior(playerid, 0);
+    SetPlayerVirtualWorld(playerid, 0);
+    SetPlayerCameraPos(playerid, DEFAULT_SPAWN_X + 18.0, DEFAULT_SPAWN_Y + 20.0, DEFAULT_SPAWN_Z + 12.0);
+    SetPlayerCameraLookAt(playerid, DEFAULT_SPAWN_X, DEFAULT_SPAWN_Y, DEFAULT_SPAWN_Z + 1.0);
+    return 1;
+}
+
+stock SetLoginCamera(playerid)
+{
+    SetPlayerInterior(playerid, 0);
+    SetPlayerVirtualWorld(playerid, 0);
+    SetPlayerCameraPos(playerid, DEFAULT_SPAWN_X + 18.0, DEFAULT_SPAWN_Y + 20.0, DEFAULT_SPAWN_Z + 12.0);
+    SetPlayerCameraLookAt(playerid, DEFAULT_SPAWN_X, DEFAULT_SPAWN_Y, DEFAULT_SPAWN_Z + 1.0);
+}
+
 stock FinishPlayerSpawn(playerid)
 {
     if (CefIsPlayerHasLibrary(playerid)) CefInitBrowser(playerid, CEF_HUD_URL);
-    TogglePlayerSpectating(playerid, false);
     SetSpawnInfo(playerid, 0, PlayerData[playerid][pSkin],
                  PlayerData[playerid][pPosX], PlayerData[playerid][pPosY], PlayerData[playerid][pPosZ],
                  PlayerData[playerid][pPosA], WEAPON_FIST, 0, WEAPON_FIST, 0, WEAPON_FIST, 0);
-    SpawnPlayer(playerid);
+    if (GetPlayerState(playerid) == PLAYER_STATE_SPECTATING)
+    {
+        TogglePlayerSpectating(playerid, false);
+    }
+    else
+    {
+        SpawnPlayer(playerid);
+    }
+    TogglePlayerControllable(playerid, true);
 }
 
 public OnAccountCheck(playerid)
@@ -1065,6 +1098,10 @@ public OnGameModeInit()
         GroundDrops[i][gdLabel] = Text3D:INVALID_3DTEXT_ID;
     }
 
+    // Kelas player default (wajib agar tidak macet di titik 0,0,0 Blueberry Farm)
+    AddPlayerClass(29, DEFAULT_SPAWN_X, DEFAULT_SPAWN_Y, DEFAULT_SPAWN_Z, DEFAULT_SPAWN_A,
+                   WEAPON_FIST, 0, WEAPON_FIST, 0, WEAPON_FIST, 0);
+
     // Kendaraan starter di Pershing Square / Grove Street
     AddStaticVehicle(560, 1492.5, -1732.0, 13.4, 90.0, 3, 1);  // Sultan
     AddStaticVehicle(411, 1502.0, -1732.0, 13.4, 90.0, 0, 1);  // Infernus
@@ -1141,6 +1178,9 @@ public OnPlayerConnect(playerid)
     SetSpawnInfo(playerid, 0, PlayerData[playerid][pSkin],
                  PlayerData[playerid][pPosX], PlayerData[playerid][pPosY], PlayerData[playerid][pPosZ],
                  PlayerData[playerid][pPosA], WEAPON_FIST, 0, WEAPON_FIST, 0, WEAPON_FIST, 0);
+    TogglePlayerSpectating(playerid, true);
+    SetLoginCamera(playerid);
+    SetTimerEx("OnLoginCameraTimer", 250, false, "i", playerid);
 
     SendClientMessage(playerid, 0x38BDF8FF, "==========================================");
     SendClientMessage(playerid, 0xFFFFFFFF, "Selamat datang di {FBBF24}" SERVER_NAME "{FFFFFF}!");
@@ -1156,7 +1196,24 @@ public OnPlayerConnect(playerid)
     else
     {
         SendClientMessage(playerid, 0xEF4444FF, "[MYSQL] Database belum terhubung! Periksa mysql.ini di server.");
+        new dlgMsg[384];
+        format(dlgMsg, sizeof(dlgMsg),
+            "{FBBF24}Database MySQL belum terhubung!{FFFFFF}\n\n"
+            "1. Isi host/user/password/database Lemehost di {38BDF8}mysql.ini{FFFFFF}.\n"
+            "2. Import {38BDF8}database/xyron_rp.sql{FFFFFF} ke phpMyAdmin Lemehost.\n"
+            "3. Restart server agar dialog Daftar/Login otomatis muncul.\n\n"
+            "Klik {22C55E}Masuk Tamu{FFFFFF} untuk langsung spawn di Bandara Los Santos.");
+        ShowPlayerDialog(playerid, DLG_MYSQL_GUEST, DIALOG_STYLE_MSGBOX,
+            "MySQL Belum Terhubung — Xyron RP", dlgMsg, "Masuk Tamu", "Keluar");
     }
+    return 1;
+}
+
+public OnPlayerRequestClass(playerid, classid)
+{
+    SetPlayerPos(playerid, DEFAULT_SPAWN_X, DEFAULT_SPAWN_Y, DEFAULT_SPAWN_Z);
+    SetPlayerFacingAngle(playerid, DEFAULT_SPAWN_A);
+    SetLoginCamera(playerid);
     return 1;
 }
 
@@ -1176,10 +1233,13 @@ public OnPlayerDisconnect(playerid, reason)
 
 public OnPlayerSpawn(playerid)
 {
+    SetPlayerInterior(playerid, 0);
+    SetPlayerVirtualWorld(playerid, 0);
     SetPlayerSkin(playerid, PlayerData[playerid][pSkin]);
     ResetPlayerMoney(playerid);
     GivePlayerMoney(playerid, PlayerData[playerid][pMoney]);
     SetPlayerScore(playerid, PlayerData[playerid][pScore]);
+    TogglePlayerControllable(playerid, true);
     SetCameraBehindPlayer(playerid);
     SyncPlayerHud(playerid);
     SyncPlayerInventoryCef(playerid);
@@ -1257,6 +1317,16 @@ public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
 {
     switch (dialogid)
     {
+        case DLG_MYSQL_GUEST:
+        {
+            if (!response) return Kick(playerid);
+            PlayerData[playerid][pDbId] = 0;
+            PlayerData[playerid][pLoggedIn] = true;
+            FinishPlayerSpawn(playerid);
+            SendClientMessage(playerid, 0xFBBF24FF, "[MODE TAMU] Kamu spawn di Bandara Los Santos! (Progres tidak disimpan sebelum MySQL disetting).");
+            SendClientMessage(playerid, 0x38BDF8FF, "[INFO] Ketik /help atau /veh 560 untuk memunculkan mobil di dekatmu.");
+            return 1;
+        }
         case DLG_REGISTER:
         {
             if (!response) return Kick(playerid);
@@ -1649,6 +1719,11 @@ public OnPlayerCommandText(playerid, cmdtext[])
     }
     if (!strcmp(cmd, "/save", true))
     {
+        if (PlayerData[playerid][pDbId] <= 0)
+        {
+            SendClientMessage(playerid, 0xFBBF24FF, "[MODE TAMU] Atur mysql.ini & import database/xyron_rp.sql agar progres bisa disimpan.");
+            return 1;
+        }
         SaveAccount(playerid);
         SendClientMessage(playerid, 0x22C55EFF, "[AKUN] Progres akun berhasil disimpan.");
         return 1;
