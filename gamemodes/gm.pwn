@@ -42,6 +42,15 @@
 #define EV_NOTIFY           7
 #define EV_WEAPON_WHEEL     8
 #define EV_UI_OPEN          9
+#define EV_INV_DROP         10
+#define EV_INV_PICKUP       11
+#define EV_INV_GIVE         12
+#define EV_NEARBY_PLAYERS   13
+#define EV_INV_USE          14
+
+#define MAX_DROP_DIST       3.5
+#define MAX_GIVE_DIST       4.0
+#define MAX_HOOD_TRUNK_DIST 3.0
 
 // Batas sistem
 #define MAX_INV_SLOTS       30
@@ -404,24 +413,138 @@ stock SyncPlayerHud(playerid)
 
 stock SyncPlayerInventoryCef(playerid)
 {
-    new json[512], entry[48], count = 0;
-    format(json, sizeof(json), "{\"weightG\":%d,\"maxWeightG\":%d,\"items\":[",
-           GetPlayerInvWeightG(playerid), MAX_INV_WEIGHT_G);
+    if (!IsPlayerConnected(playerid)) return;
+    new json[1536], entry[80], count = 0;
+    new Float:px, Float:py, Float:pz;
+    GetPlayerPos(playerid, px, py, pz);
+
+    format(json, sizeof(json), "{\"weightG\":%d,\"maxWeightG\":%d,\"money\":%d,\"items\":[",
+           GetPlayerInvWeightG(playerid), MAX_INV_WEIGHT_G, PlayerData[playerid][pMoney]);
     for (new i = 0; i < MAX_INV_SLOTS; i++)
     {
         new t = PlayerData[playerid][pInvType][i];
         new q = PlayerData[playerid][pInvQty][i];
-        if (t <= ITEM_NONE || q <= 0 || t >= sizeof(gItemMeta)) continue;
+        if (t <= ITEM_NONE || t == ITEM_MONEY || q <= 0 || t >= sizeof(gItemMeta)) continue;
         if (count > 0) strcat(json, ",");
         format(entry, sizeof(entry), "{\"s\":%d,\"t\":%d,\"q\":%d}", i, t, q);
-        if (strlen(json) + strlen(entry) + 4 < sizeof(json))
+        if (strlen(json) + strlen(entry) + 32 < sizeof(json))
+        {
+            strcat(json, entry);
+            count++;
+        }
+    }
+    strcat(json, "],\"drops\":[");
+    new dcount = 0;
+    for (new i = 0; i < MAX_GROUND_DROPS; i++)
+    {
+        if (!GroundDrops[i][gdActive] || GroundDrops[i][gdQty] <= 0) continue;
+        new Float:dist = VectorSize(px - GroundDrops[i][gdX], py - GroundDrops[i][gdY], pz - GroundDrops[i][gdZ]);
+        if (dist > MAX_DROP_DIST) continue;
+        if (dcount > 0) strcat(json, ",");
+        format(entry, sizeof(entry), "{\"id\":%d,\"t\":%d,\"q\":%d,\"d\":%.1f}",
+               i, GroundDrops[i][gdItemType], GroundDrops[i][gdQty], dist);
+        if (strlen(json) + strlen(entry) + 8 < sizeof(json))
+        {
+            strcat(json, entry);
+            dcount++;
+        }
+    }
+    strcat(json, "]}");
+    SendApkCefPacket(playerid, EV_INV_SYNC, json);
+}
+
+stock SyncNearbyPlayersCef(playerid)
+{
+    if (!IsPlayerConnected(playerid)) return;
+    new json[1024], entry[96], name[MAX_PLAYER_NAME], count = 0;
+    new Float:px, Float:py, Float:pz, Float:ox, Float:oy, Float:oz;
+    GetPlayerPos(playerid, px, py, pz);
+
+    format(json, sizeof(json), "{\"maxDist\":%.1f,\"players\":[", MAX_GIVE_DIST);
+    for (new i = 0; i < MAX_PLAYERS; i++)
+    {
+        if (i == playerid || !IsPlayerConnected(i) || !PlayerData[i][pLoggedIn]) continue;
+        if (GetPlayerVirtualWorld(i) != GetPlayerVirtualWorld(playerid)) continue;
+        if (GetPlayerInterior(i) != GetPlayerInterior(playerid)) continue;
+        GetPlayerPos(i, ox, oy, oz);
+        new Float:dist = VectorSize(px - ox, py - oy, pz - oz);
+        if (dist > MAX_GIVE_DIST) continue;
+        GetPlayerName(i, name, sizeof(name));
+        if (count > 0) strcat(json, ",");
+        format(entry, sizeof(entry), "{\"id\":%d,\"name\":\"%s\",\"d\":%.1f}", i, name, dist);
+        if (strlen(json) + strlen(entry) + 8 < sizeof(json))
         {
             strcat(json, entry);
             count++;
         }
     }
     strcat(json, "]}");
-    SendApkCefPacket(playerid, EV_INV_SYNC, json);
+    SendApkCefPacket(playerid, EV_NEARBY_PLAYERS, json);
+}
+
+stock SyncInventoryNearPos(Float:x, Float:y, Float:z, Float:radius = 5.0)
+{
+    new Float:ox, Float:oy, Float:oz;
+    for (new i = 0; i < MAX_PLAYERS; i++)
+    {
+        if (!IsPlayerConnected(i) || !PlayerData[i][pLoggedIn]) continue;
+        GetPlayerPos(i, ox, oy, oz);
+        if (VectorSize(x - ox, y - oy, z - oz) <= radius)
+        {
+            SyncPlayerInventoryCef(i);
+        }
+    }
+}
+
+stock GetVehiclePartDistance(playerid, vid, bool:isFront, &Float:outDist)
+{
+    new Float:vx, Float:vy, Float:vz, Float:va;
+    new Float:sx, Float:sy, Float:sz;
+    new Float:px, Float:py, Float:pz;
+    GetVehiclePos(vid, vx, vy, vz);
+    GetVehicleZAngle(vid, va);
+    GetVehicleModelInfo(GetVehicleModel(vid), VEHICLE_MODEL_INFO_SIZE, sx, sy, sz);
+    if (sy < 1.0) sy = 4.5;
+    new Float:fx = -floatsin(va, degrees);
+    new Float:fy = floatcos(va, degrees);
+    new Float:halfLen = sy * 0.5;
+    new Float:partX = isFront ? (vx + fx * halfLen) : (vx - fx * halfLen);
+    new Float:partY = isFront ? (vy + fy * halfLen) : (vy - fy * halfLen);
+    GetPlayerPos(playerid, px, py, pz);
+    outDist = VectorSize(px - partX, py - partY, pz - vz);
+    return 1;
+}
+
+stock GetNearestVehiclePart(playerid, bool:isFront, Float:maxPartDist = MAX_HOOD_TRUNK_DIST)
+{
+    new Float:bestDist = maxPartDist;
+    new bestVid = INVALID_VEHICLE_ID;
+    for (new v = 1; v < MAX_VEHICLES; v++)
+    {
+        if (!IsValidVehicle(v)) continue;
+        new Float:d;
+        GetVehiclePartDistance(playerid, v, isFront, d);
+        if (d <= bestDist)
+        {
+            bestDist = d;
+            bestVid = v;
+        }
+    }
+    return bestVid;
+}
+
+stock UpdateGroundDropLabel(dropIdx)
+{
+    if (dropIdx < 0 || dropIdx >= MAX_GROUND_DROPS || !GroundDrops[dropIdx][gdActive]) return;
+    if (GroundDrops[dropIdx][gdLabel] != Text3D:INVALID_3DTEXT_ID)
+    {
+        Delete3DTextLabel(GroundDrops[dropIdx][gdLabel]);
+    }
+    new labelText[128];
+    format(labelText, sizeof(labelText), "{F59E0B}[DROP]\n{FFFFFF}%dx %s\n{AAAAAA}Buka Tas (/m) / /pickupitem",
+           GroundDrops[dropIdx][gdQty], gItemMeta[GroundDrops[dropIdx][gdItemType]][imName]);
+    GroundDrops[dropIdx][gdLabel] = Create3DTextLabel(labelText, 0xFFFFFFFF,
+        GroundDrops[dropIdx][gdX], GroundDrops[dropIdx][gdY], GroundDrops[dropIdx][gdZ] + 0.45, 10.0, 0, false);
 }
 
 stock SyncPlayerGpsCef(playerid, bool:active, Float:x, Float:y, Float:z, const label[])
@@ -488,12 +611,10 @@ stock CreateGroundDrop(itemType, qty, Float:x, Float:y, Float:z)
         GroundDrops[i][gdX] = x;
         GroundDrops[i][gdY] = y;
         GroundDrops[i][gdZ] = z;
-        GroundDrops[i][gdPickupId] = CreatePickup(1279, 23, x, y, z, 0);
-
-        new labelText[96];
-        format(labelText, sizeof(labelText), "{F59E0B}[GROUND]\n{FFFFFF}%dx %s\n{AAAAAA}Ketik /pickupitem",
-               qty, gItemMeta[itemType][imName]);
-        GroundDrops[i][gdLabel] = Create3DTextLabel(labelText, 0xFFFFFFFF, x, y, z + 0.45, 10.0, 0, false);
+        new pickupModel = (itemType == ITEM_MONEY) ? 1212 : 1279;
+        GroundDrops[i][gdPickupId] = CreatePickup(pickupModel, 23, x, y, z, 0);
+        GroundDrops[i][gdLabel] = Text3D:INVALID_3DTEXT_ID;
+        UpdateGroundDropLabel(i);
         return i;
     }
     return -1;
@@ -507,6 +628,83 @@ stock DestroyGroundDrop(dropIdx)
     GroundDrops[dropIdx][gdActive] = false;
     GroundDrops[dropIdx][gdPickupId] = 0;
     GroundDrops[dropIdx][gdLabel] = Text3D:INVALID_3DTEXT_ID;
+}
+
+stock TrimWhitespace(str[])
+{
+    new start = 0;
+    while (str[start] == ' ' || str[start] == '\t' || str[start] == '\r' || str[start] == '\n') start++;
+    if (start > 0)
+    {
+        new i = 0;
+        while (str[start + i] != EOS) { str[i] = str[start + i]; i++; }
+        str[i] = EOS;
+    }
+    new len = strlen(str);
+    while (len > 0 && (str[len - 1] == ' ' || str[len - 1] == '\t' || str[len - 1] == '\r' || str[len - 1] == '\n'))
+    {
+        str[--len] = EOS;
+    }
+}
+
+stock MySQL:ConnectMySqlSafe(const iniPath[])
+{
+    new host[96] = "127.0.0.1", user[64] = "root", pass[128] = "", db[64] = "xyron_rp";
+    new port = 3306;
+    new bool:autoReconnect = true;
+
+    new File:fh = fopen(iniPath, io_read);
+    if (fh)
+    {
+        new line[256], key[48], val[160];
+        while (fread(fh, line))
+        {
+            TrimWhitespace(line);
+            if (line[0] == EOS || line[0] == '#' || line[0] == ';') continue;
+            new eq = strfind(line, "=");
+            if (eq <= 0) continue;
+            strmid(key, line, 0, eq, sizeof(key));
+            strmid(val, line, eq + 1, strlen(line), sizeof(val));
+            TrimWhitespace(key);
+            TrimWhitespace(val);
+            if (!strcmp(key, "hostname", true)) strmid(host, val, 0, strlen(val), sizeof(host));
+            else if (!strcmp(key, "username", true)) strmid(user, val, 0, strlen(val), sizeof(user));
+            else if (!strcmp(key, "password", true)) strmid(pass, val, 0, strlen(val), sizeof(pass));
+            else if (!strcmp(key, "database", true)) strmid(db, val, 0, strlen(val), sizeof(db));
+            else if (!strcmp(key, "port", true) || !strcmp(key, "server_port", true))
+            {
+                new parsed = strval(val);
+                if (parsed > 0 && parsed < 65536) port = parsed;
+            }
+            else if (!strcmp(key, "auto_reconnect", true))
+            {
+                autoReconnect = (!strcmp(val, "true", true) || strval(val) == 1);
+            }
+        }
+        fclose(fh);
+    }
+    else
+    {
+        printf("[MYSQL] File %s tidak ditemukan!", iniPath);
+        return MYSQL_INVALID_HANDLE;
+    }
+
+    new MySQLOpt:opt = mysql_init_options();
+    mysql_set_option(opt, AUTO_RECONNECT, autoReconnect);
+    mysql_set_option(opt, SERVER_PORT, port);
+    mysql_set_option(opt, POOL_SIZE, 2);
+
+    new MySQL:handle = mysql_connect(host, user, pass, db, opt);
+    if (handle == MYSQL_INVALID_HANDLE || mysql_errno(handle) != 0)
+    {
+        printf("[MYSQL] GAGAL konek! errno=%d host=%s port=%d user=%s db=%s",
+               mysql_errno(handle), host, port, user, db);
+    }
+    else
+    {
+        printf("[MYSQL] Berhasil terkoneksi! host=%s port=%d db=%s", host, port, db);
+    }
+    return handle;
 }
 
 // ======================== SIMPAN & MUAT AKUN ========================
@@ -920,12 +1118,72 @@ stock ShowDocumentCard(playerid, targetid, docType)
 
 stock ToggleVehicleParam(playerid, paramType)
 {
-    new vid = GetNearestVehicle(playerid, 7.0);
-    if (vid == INVALID_VEHICLE_ID)
+    new pState = GetPlayerState(playerid);
+    new vid = INVALID_VEHICLE_ID;
+
+    switch (paramType)
     {
-        SendClientMessage(playerid, 0xEF4444FF, "[KENDARAAN] Tidak ada kendaraan di dekatmu.");
+        case 0, 1: // engine & lights: WAJIB di dalam kendaraan sebagai pengemudi
+        {
+            if (pState != PLAYER_STATE_DRIVER)
+            {
+                SendClientMessage(playerid, 0xEF4444FF,
+                    (paramType == 0)
+                    ? "[KENDARAAN] Kamu harus berada di kursi pengemudi untuk menyalakan/mematikan mesin!"
+                    : "[KENDARAAN] Kamu harus berada di kursi pengemudi untuk menyalakan/mematikan lampu!");
+                return;
+            }
+            vid = GetPlayerVehicleID(playerid);
+        }
+        case 2: // lock: di dalam kendaraan atau dekat kendaraan (<= 5.0m)
+        {
+            vid = GetNearestVehicle(playerid, 5.0);
+            if (vid == INVALID_VEHICLE_ID)
+            {
+                SendClientMessage(playerid, 0xEF4444FF, "[KENDARAAN] Kamu harus berada di dekat kendaraan (maks 5m).");
+                return;
+            }
+        }
+        case 3: // hood / bonnet: pengemudi atau berdiri dekat bagian DEPAN/HOOD (<= 3.0m)
+        {
+            if (pState == PLAYER_STATE_DRIVER)
+            {
+                vid = GetPlayerVehicleID(playerid);
+            }
+            else
+            {
+                vid = GetNearestVehiclePart(playerid, true, MAX_HOOD_TRUNK_DIST);
+                if (vid == INVALID_VEHICLE_ID)
+                {
+                    SendClientMessage(playerid, 0xEF4444FF, "[KENDARAAN] Kamu harus dekat dengan kap mesin (hood) kendaraan!");
+                    return;
+                }
+            }
+        }
+        case 4: // trunk / bagasi: pengemudi atau berdiri dekat bagian BELAKANG/TRUNK (<= 3.0m)
+        {
+            if (pState == PLAYER_STATE_DRIVER)
+            {
+                vid = GetPlayerVehicleID(playerid);
+            }
+            else
+            {
+                vid = GetNearestVehiclePart(playerid, false, MAX_HOOD_TRUNK_DIST);
+                if (vid == INVALID_VEHICLE_ID)
+                {
+                    SendClientMessage(playerid, 0xEF4444FF, "[KENDARAAN] Kamu harus dekat dengan bagasi (trunk) kendaraan!");
+                    return;
+                }
+            }
+        }
+    }
+
+    if (vid == INVALID_VEHICLE_ID || !IsValidVehicle(vid))
+    {
+        SendClientMessage(playerid, 0xEF4444FF, "[KENDARAAN] Tidak ada kendaraan yang valid.");
         return;
     }
+
     new engine, lights, alarm, doors, bonnet, boot, objective;
     GetVehicleParamsEx(vid, engine, lights, alarm, doors, bonnet, boot, objective);
 
@@ -981,6 +1239,7 @@ stock UsePlayerItemByType(playerid, itemType)
             GetPlayerHealth(playerid, hp);
             SetPlayerHealth(playerid, (hp + 15.0 > 100.0) ? 100.0 : (hp + 15.0));
             SendClientMessage(playerid, 0x22C55EFF, "[INV] Kamu memakan Roti Lapis (+35 lapar, +15 HP).");
+            SyncPlayerInventoryCef(playerid);
             SyncPlayerHud(playerid);
             return 1;
         }
@@ -991,6 +1250,7 @@ stock UsePlayerItemByType(playerid, itemType)
             PlayerData[playerid][pThirst] = (PlayerData[playerid][pThirst] + 40 > 100) ? 100 : (PlayerData[playerid][pThirst] + 40);
             PlayerData[playerid][pSleep] = (PlayerData[playerid][pSleep] + 10 > 100) ? 100 : (PlayerData[playerid][pSleep] + 10);
             SendClientMessage(playerid, 0x38BDF8FF, "[INV] Kamu meminum Air Mineral (+40 haus, +10 energi).");
+            SyncPlayerInventoryCef(playerid);
             SyncPlayerHud(playerid);
             return 1;
         }
@@ -1034,6 +1294,7 @@ stock UsePlayerItemByType(playerid, itemType)
                 return SendClientMessage(playerid, 0xEF4444FF, "[INV] Kamu tidak punya Repair Kit.");
             RepairVehicle(vid);
             SendClientMessage(playerid, 0x22C55EFF, "[REPAIR] Kendaraan berhasil diperbaiki sepenuhnya!");
+            SyncPlayerInventoryCef(playerid);
             return 1;
         }
         case ITEM_LOCKPICK:
@@ -1047,6 +1308,7 @@ stock UsePlayerItemByType(playerid, itemType)
             GetVehicleParamsEx(vid, engine, lights, alarm, doors, bonnet, boot, objective);
             SetVehicleParamsEx(vid, engine, lights, alarm, VEHICLE_PARAMS_OFF, bonnet, boot, objective);
             SendClientMessage(playerid, 0xF59E0BFF, "[LOCKPICK] Pintu kendaraan berhasil dibuka paksa!");
+            SyncPlayerInventoryCef(playerid);
             return 1;
         }
     }
@@ -1108,16 +1370,8 @@ public OnGameModeInit()
     AddStaticVehicle(522, 1485.0, -1725.0, 13.2, 180.0, 1, 6); // NRG-500
     AddStaticVehicle(420, 1468.0, -1735.0, 13.4, 270.0, 6, 1); // Taxi
 
-    // Koneksi MySQL dari file mysql.ini di root server (isi host/user/password/database Lemehost di sana)
-    gDB = mysql_connect_file("mysql.ini");
-    if (gDB == MYSQL_INVALID_HANDLE || mysql_errno(gDB) != 0)
-    {
-        printf("[MYSQL] GAGAL terkoneksi! Error=%d. Cek mysql.ini dan pastikan database/xyron_rp.sql sudah diimport.", mysql_errno(gDB));
-    }
-    else
-    {
-        print("[MYSQL] Berhasil terkoneksi ke database MySQL via mysql.ini!");
-    }
+    // Koneksi MySQL dengan parser mysql.ini aman (support karakter '=' di dalam password)
+    gDB = ConnectMySqlSafe("mysql.ini");
 
     gHudTimer = SetTimer("SyncAllPlayersHud", 3000, true);
     gNeedsTimer = SetTimer("DecayAllPlayersNeeds", 60000, true);
@@ -1287,7 +1541,7 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
 {
     if (packetid == PKT_CUSTOM_CEF)
     {
-        new evId = 0, jsonLen = 0, json[256];
+        new evId = 0, jsonLen = 0, json[512];
         BS_IgnoreBits(bs, 8);
         BS_ReadValue(bs, PR_INT32, evId, PR_UINT16, jsonLen);
         if (jsonLen > 0 && jsonLen < sizeof(json))
@@ -1299,11 +1553,217 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
             {
                 case EV_HUD_SYNC: SyncPlayerHud(playerid);
                 case EV_INV_SYNC: SyncPlayerInventoryCef(playerid);
+                case EV_NEARBY_PLAYERS: SyncNearbyPlayersCef(playerid);
                 case EV_GPS_SET:  ShowGpsDialog(playerid);
                 case EV_UI_OPEN:
                 {
                     if (strfind(json, "phone") != -1) ShowPhoneDialog(playerid);
                     else if (strfind(json, "inventory") != -1) ShowInventoryDialog(playerid);
+                }
+                case EV_INV_USE:
+                {
+                    new Node:node, slot = -1;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetInt(node, "s", slot);
+                        JSON_Cleanup(node);
+                    }
+                    if (slot >= 0 && slot < MAX_INV_SLOTS)
+                    {
+                        new t = PlayerData[playerid][pInvType][slot];
+                        if (t > ITEM_NONE && PlayerData[playerid][pInvQty][slot] > 0)
+                        {
+                            UsePlayerItemByType(playerid, t);
+                        }
+                    }
+                    SyncPlayerInventoryCef(playerid);
+                }
+                case EV_INV_DROP:
+                {
+                    new Node:node, slot = -1, qty = 1, itemType = 0;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetInt(node, "s", slot);
+                        JSON_GetInt(node, "q", qty);
+                        JSON_GetInt(node, "t", itemType);
+                        JSON_Cleanup(node);
+                    }
+                    if (qty <= 0) qty = 1;
+                    new Float:px, Float:py, Float:pz, Float:pa;
+                    GetPlayerPos(playerid, px, py, pz);
+                    GetPlayerFacingAngle(playerid, pa);
+                    new Float:dx = px - floatsin(pa, degrees) * 0.9;
+                    new Float:dy = py + floatcos(pa, degrees) * 0.9;
+                    new Float:dz = pz - 0.8;
+
+                    if (slot == -1 || itemType == ITEM_MONEY)
+                    {
+                        if (qty > PlayerData[playerid][pMoney]) qty = PlayerData[playerid][pMoney];
+                        if (qty > 0 && CreateGroundDrop(ITEM_MONEY, qty, dx, dy, dz) != -1)
+                        {
+                            GivePlayerCash(playerid, -qty);
+                            new msg[96];
+                            format(msg, sizeof(msg), "[DROP] Kamu menjatuhkan uang Rp %d ke tanah.", qty);
+                            SendClientMessage(playerid, 0xF59E0BFF, msg);
+                            SyncPlayerHud(playerid);
+                            SyncInventoryNearPos(dx, dy, dz, 5.0);
+                        }
+                    }
+                    else if (slot >= 0 && slot < MAX_INV_SLOTS)
+                    {
+                        new t = PlayerData[playerid][pInvType][slot];
+                        new have = PlayerData[playerid][pInvQty][slot];
+                        if (t > ITEM_NONE && have > 0)
+                        {
+                            if (qty > have) qty = have;
+                            if (CreateGroundDrop(t, qty, dx, dy, dz) != -1)
+                            {
+                                PlayerData[playerid][pInvQty][slot] -= qty;
+                                if (PlayerData[playerid][pInvQty][slot] <= 0)
+                                {
+                                    PlayerData[playerid][pInvType][slot] = ITEM_NONE;
+                                    PlayerData[playerid][pInvQty][slot] = 0;
+                                }
+                                new msg[96];
+                                format(msg, sizeof(msg), "[DROP] Kamu menjatuhkan %dx %s ke tanah.", qty, gItemMeta[t][imName]);
+                                SendClientMessage(playerid, 0xF59E0BFF, msg);
+                                SyncInventoryNearPos(dx, dy, dz, 5.0);
+                            }
+                            else
+                            {
+                                SendClientMessage(playerid, 0xEF4444FF, "[DROP] Batas item di tanah penuh.");
+                            }
+                        }
+                    }
+                    SyncPlayerInventoryCef(playerid);
+                }
+                case EV_INV_PICKUP:
+                {
+                    new Node:node, dropIdx = -1, qty = 0;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetInt(node, "id", dropIdx);
+                        JSON_GetInt(node, "q", qty);
+                        JSON_Cleanup(node);
+                    }
+                    if (dropIdx >= 0 && dropIdx < MAX_GROUND_DROPS && GroundDrops[dropIdx][gdActive])
+                    {
+                        new Float:px, Float:py, Float:pz;
+                        GetPlayerPos(playerid, px, py, pz);
+                        new Float:gx = GroundDrops[dropIdx][gdX];
+                        new Float:gy = GroundDrops[dropIdx][gdY];
+                        new Float:gz = GroundDrops[dropIdx][gdZ];
+                        if (VectorSize(px - gx, py - gy, pz - gz) <= MAX_DROP_DIST)
+                        {
+                            new t = GroundDrops[dropIdx][gdItemType];
+                            new have = GroundDrops[dropIdx][gdQty];
+                            if (qty <= 0 || qty > have) qty = have;
+                            if (t == ITEM_MONEY)
+                            {
+                                GivePlayerCash(playerid, qty);
+                                GroundDrops[dropIdx][gdQty] -= qty;
+                                if (GroundDrops[dropIdx][gdQty] <= 0) DestroyGroundDrop(dropIdx);
+                                else UpdateGroundDropLabel(dropIdx);
+                                new msg[96];
+                                format(msg, sizeof(msg), "[GROUND] Kamu mengambil uang Rp %d.", qty);
+                                SendClientMessage(playerid, 0x22C55EFF, msg);
+                                SyncPlayerHud(playerid);
+                                SyncInventoryNearPos(gx, gy, gz, 5.0);
+                            }
+                            else if (AddPlayerItem(playerid, t, qty))
+                            {
+                                GroundDrops[dropIdx][gdQty] -= qty;
+                                if (GroundDrops[dropIdx][gdQty] <= 0) DestroyGroundDrop(dropIdx);
+                                else UpdateGroundDropLabel(dropIdx);
+                                new msg[96];
+                                format(msg, sizeof(msg), "[GROUND] Kamu mengambil %dx %s.", qty, gItemMeta[t][imName]);
+                                SendClientMessage(playerid, 0x22C55EFF, msg);
+                                SyncInventoryNearPos(gx, gy, gz, 5.0);
+                            }
+                            else
+                            {
+                                SendClientMessage(playerid, 0xEF4444FF, "[INV] Tas kamu penuh atau terlalu berat!");
+                            }
+                        }
+                        else
+                        {
+                            SendClientMessage(playerid, 0xEF4444FF, "[GROUND] Kamu terlalu jauh dari item tersebut!");
+                        }
+                    }
+                    SyncPlayerInventoryCef(playerid);
+                }
+                case EV_INV_GIVE:
+                {
+                    new Node:node, slot = -1, target = INVALID_PLAYER_ID, qty = 1, itemType = 0;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetInt(node, "s", slot);
+                        JSON_GetInt(node, "to", target);
+                        JSON_GetInt(node, "q", qty);
+                        JSON_GetInt(node, "t", itemType);
+                        JSON_Cleanup(node);
+                    }
+                    if (qty <= 0) qty = 1;
+                    if (target == playerid || target < 0 || target >= MAX_PLAYERS || !IsPlayerConnected(target) || !PlayerData[target][pLoggedIn])
+                    {
+                        SendClientMessage(playerid, 0xEF4444FF, "[GIVE] Pemain tujuan tidak valid / offline.");
+                        return 1;
+                    }
+                    new Float:px, Float:py, Float:pz, Float:ox, Float:oy, Float:oz;
+                    GetPlayerPos(playerid, px, py, pz);
+                    GetPlayerPos(target, ox, oy, oz);
+                    if (VectorSize(px - ox, py - oy, pz - oz) > MAX_GIVE_DIST)
+                    {
+                        SendClientMessage(playerid, 0xEF4444FF, "[GIVE] Pemain terlalu jauh (maks 4.0 meter)!");
+                        return 1;
+                    }
+                    new sName[MAX_PLAYER_NAME], tName[MAX_PLAYER_NAME], msg[128];
+                    GetPlayerName(playerid, sName, sizeof(sName));
+                    GetPlayerName(target, tName, sizeof(tName));
+
+                    if (slot == -1 || itemType == ITEM_MONEY)
+                    {
+                        if (qty > PlayerData[playerid][pMoney]) qty = PlayerData[playerid][pMoney];
+                        if (qty > 0)
+                        {
+                            GivePlayerCash(playerid, -qty);
+                            GivePlayerCash(target, qty);
+                            format(msg, sizeof(msg), "[GIVE] Kamu memberi Rp %d ke %s (ID %d).", qty, tName, target);
+                            SendClientMessage(playerid, 0x22C55EFF, msg);
+                            format(msg, sizeof(msg), "[GIVE] %s (ID %d) memberimu uang Rp %d.", sName, playerid, qty);
+                            SendClientMessage(target, 0x22C55EFF, msg);
+                            SyncPlayerHud(playerid);
+                            SyncPlayerHud(target);
+                        }
+                    }
+                    else if (slot >= 0 && slot < MAX_INV_SLOTS)
+                    {
+                        new t = PlayerData[playerid][pInvType][slot];
+                        new have = PlayerData[playerid][pInvQty][slot];
+                        if (t > ITEM_NONE && have > 0)
+                        {
+                            if (qty > have) qty = have;
+                            if (AddPlayerItem(target, t, qty))
+                            {
+                                PlayerData[playerid][pInvQty][slot] -= qty;
+                                if (PlayerData[playerid][pInvQty][slot] <= 0)
+                                {
+                                    PlayerData[playerid][pInvType][slot] = ITEM_NONE;
+                                    PlayerData[playerid][pInvQty][slot] = 0;
+                                }
+                                format(msg, sizeof(msg), "[GIVE] Kamu memberi %dx %s ke %s (ID %d).", qty, gItemMeta[t][imName], tName, target);
+                                SendClientMessage(playerid, 0x22C55EFF, msg);
+                                format(msg, sizeof(msg), "[GIVE] %s (ID %d) memberimu %dx %s.", sName, playerid, qty, gItemMeta[t][imName]);
+                                SendClientMessage(target, 0x22C55EFF, msg);
+                            }
+                            else
+                            {
+                                SendClientMessage(playerid, 0xEF4444FF, "[GIVE] Tas pemain tujuan penuh!");
+                            }
+                        }
+                    }
+                    SyncPlayerInventoryCef(playerid);
+                    SyncPlayerInventoryCef(target);
                 }
             }
         }
@@ -1717,6 +2177,13 @@ public OnPlayerCommandText(playerid, cmdtext[])
         SendClientMessage(playerid, 0xA3E635FF, msg);
         return 1;
     }
+    if (!strcmp(cmd, "/unfreeze", true))
+    {
+        TogglePlayerControllable(playerid, true);
+        SetCameraBehindPlayer(playerid);
+        SendClientMessage(playerid, 0x22C55EFF, "[AKUN] Kontrol pemain di-refresh.");
+        return 1;
+    }
     if (!strcmp(cmd, "/save", true))
     {
         if (PlayerData[playerid][pDbId] <= 0)
@@ -1817,12 +2284,25 @@ public OnPlayerCommandText(playerid, cmdtext[])
         for (new i = 0; i < MAX_GROUND_DROPS; i++)
         {
             if (!GroundDrops[i][gdActive]) continue;
-            if (VectorSize(px - GroundDrops[i][gdX], py - GroundDrops[i][gdY], pz - GroundDrops[i][gdZ]) <= 3.0)
+            new Float:gx = GroundDrops[i][gdX];
+            new Float:gy = GroundDrops[i][gdY];
+            new Float:gz = GroundDrops[i][gdZ];
+            if (VectorSize(px - gx, py - gy, pz - gz) <= MAX_DROP_DIST)
             {
-                if (AddPlayerItem(playerid, GroundDrops[i][gdItemType], GroundDrops[i][gdQty]))
+                new t = GroundDrops[i][gdItemType];
+                new q = GroundDrops[i][gdQty];
+                if (t == ITEM_MONEY)
+                {
+                    GivePlayerCash(playerid, q);
+                    DestroyGroundDrop(i);
+                    SyncPlayerHud(playerid);
+                    SyncInventoryNearPos(gx, gy, gz, 5.0);
+                    SendClientMessage(playerid, 0x22C55EFF, "[GROUND] Uang berhasil diambil!");
+                }
+                else if (AddPlayerItem(playerid, t, q))
                 {
                     DestroyGroundDrop(i);
-                    SyncPlayerInventoryCef(playerid);
+                    SyncInventoryNearPos(gx, gy, gz, 5.0);
                     SendClientMessage(playerid, 0x22C55EFF, "[GROUND] Item berhasil diambil!");
                 }
                 else
@@ -1957,12 +2437,19 @@ public OnPlayerCommandText(playerid, cmdtext[])
         strmid(sId, params, 0, sp2, sizeof(sId));
         strmid(sAmt, params, sp2 + 1, strlen(params), sizeof(sAmt));
         new tid = strval(sId), amt = strval(sAmt);
-        if (!IsPlayerConnected(tid) || amt <= 0 || amt > PlayerData[playerid][pMoney])
+        if (tid == playerid || !IsPlayerConnected(tid) || !PlayerData[tid][pLoggedIn] || amt <= 0 || amt > PlayerData[playerid][pMoney])
             return SendClientMessage(playerid, 0xEF4444FF, "[PAY] Pemain tidak valid atau uang tunai kurang.");
+        new Float:px, Float:py, Float:pz, Float:ox, Float:oy, Float:oz;
+        GetPlayerPos(playerid, px, py, pz);
+        GetPlayerPos(tid, ox, oy, oz);
+        if (VectorSize(px - ox, py - oy, pz - oz) > MAX_GIVE_DIST)
+            return SendClientMessage(playerid, 0xEF4444FF, "[PAY] Pemain terlalu jauh (maks 4.0 meter)!");
         GivePlayerCash(playerid, -amt);
         GivePlayerCash(tid, amt);
         SyncPlayerHud(playerid);
         SyncPlayerHud(tid);
+        SyncPlayerInventoryCef(playerid);
+        SyncPlayerInventoryCef(tid);
         SendClientMessage(playerid, 0x22C55EFF, "[PAY] Uang tunai berhasil diberikan.");
         SendClientMessage(tid, 0x22C55EFF, "[PAY] Kamu menerima uang tunai!");
         return 1;
