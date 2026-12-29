@@ -673,6 +673,20 @@ stock AddBankHistory(playerid, const title[], amount)
     if (pBankHistCount[playerid] < MAX_BANK_HIST) pBankHistCount[playerid]++;
 }
 
+stock SyncPlayerPhoneCef(playerid)
+{
+    if (!IsPlayerConnected(playerid)) return;
+    new name[MAX_PLAYER_NAME], escName[64], json[256];
+    GetPlayerName(playerid, name, sizeof(name));
+    EscapeJsonSafe(name, escName, sizeof(escName));
+    format(json, sizeof(json),
+           "{\"name\":\"%s\",\"phone\":\"%s\",\"cash\":%d,\"bank\":%d,\"duty\":%s}",
+           escName, PlayerData[playerid][pPhoneNumber],
+           PlayerData[playerid][pMoney], PlayerData[playerid][pBank],
+           pTaxiDuty[playerid] ? "true" : "false");
+    SendApkCefPacket(playerid, EV_PHONE_SYNC, json);
+}
+
 stock SyncPlayerBankCef(playerid)
 {
     if (!IsPlayerConnected(playerid)) return;
@@ -876,7 +890,7 @@ stock CreateGroundDrop(itemType, qty, Float:x, Float:y, Float:z)
         GroundDrops[i][gdY] = y;
         GroundDrops[i][gdZ] = z;
         new pickupModel = (itemType == ITEM_MONEY) ? 1212 : 1279;
-        GroundDrops[i][gdPickupId] = CreatePickup(pickupModel, 23, x, y, z, 0);
+        GroundDrops[i][gdPickupId] = CreatePickup(pickupModel, 1, x, y, z, 0);
         GroundDrops[i][gdLabel] = Text3D:INVALID_3DTEXT_ID;
         UpdateGroundDropLabel(i);
         return i;
@@ -949,7 +963,7 @@ stock MySQL:ConnectMySqlSafe(const iniPath[])
     }
     else
     {
-        printf("[MYSQL] scriptfiles/%s tidak ada, mencoba root %s via mysql_connect_file...", iniPath, iniPath);
+        printf("[MYSQL] Memuat %s dari folder root server...", iniPath);
         new MySQL:fb = mysql_connect_file(iniPath);
         if (fb == MYSQL_INVALID_HANDLE || mysql_errno(fb) != 0)
         {
