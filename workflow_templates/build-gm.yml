@@ -1,4 +1,4 @@
-name: Build gm.amx (Open.MP + CEF)
+name: Build gm.amx (Open.MP + CEF + MySQL)
 
 on:
   push:
@@ -39,11 +39,15 @@ jobs:
           tar -xzf /tmp/omp-stdlib.tar.gz -C /tmp
           cp /tmp/omp-stdlib-master/*.inc .build-deps/include/
 
-          echo "Downloading Pawn.RakNet, pawn-json, and gvar includes..."
+          echo "Downloading Pawn.RakNet, pawn-json, gvar, and MySQL R41-4 includes..."
           curl -sSL "https://raw.githubusercontent.com/katursis/Pawn.RakNet/master/src/Pawn.RakNet.inc" -o .build-deps/include/Pawn.RakNet.inc
           curl -sSL "https://raw.githubusercontent.com/Southclaws/pawn-json/master/json.inc" -o .build-deps/include/json.inc
           curl -sSL "https://github.com/samp-incognito/samp-gvar-plugin/releases/download/v1.3/samp-gvar-plugin-1.3.zip" -o /tmp/gvar.zip
           unzip -p /tmp/gvar.zip pawno/include/gvar.inc > .build-deps/include/gvar.inc
+
+          curl -sSL "https://github.com/pBlueG/SA-MP-MySQL/releases/download/R41-4/mysql-R41-4-Debian-static.tar.gz" -o /tmp/mysql.tar.gz
+          tar -xzf /tmp/mysql.tar.gz -C /tmp
+          cp /tmp/mysql-R41-4-Debian/pawno/include/a_mysql.inc .build-deps/include/a_mysql.inc
 
           cp qawno/include/SAMPMobileCef.inc .build-deps/include/SAMPMobileCef.inc
 
@@ -68,6 +72,6 @@ jobs:
         with:
           tag_name: latest
           name: Latest gm.amx Build
-          body: "Automatic Open.MP CEF gamemode build (`gm.amx`) from commit `${{ github.sha }}`."
+          body: "Automatic Open.MP CEF + MySQL gamemode build (`gm.amx`) from commit `${{ github.sha }}`."
           files: gamemodes/gm.amx
           make_latest: true

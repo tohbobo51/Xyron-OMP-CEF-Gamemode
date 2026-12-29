@@ -12,7 +12,7 @@
   },
   "game": {
     "map": "San Andreas",
-    "mode": "Xyron RP CEF",
+    "mode": "Xyron RP CEF MySQL",
     "use_player_ped_anims": true,
     "time": 12,
     "weather": 1
@@ -23,7 +23,7 @@
     ],
     "side_scripts": [],
     "legacy_plugins": [
-      "pawnraknet",
+      "mysql",
       "json",
       "gvar"
     ]

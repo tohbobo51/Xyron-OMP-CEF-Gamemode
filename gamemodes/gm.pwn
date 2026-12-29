@@ -11,6 +11,7 @@
 #include <json>
 #include <gvar>
 #include <SAMPMobileCef>
+#include <a_mysql>
 
 // ======================== KONFIGURASI ========================
 #define SERVER_NAME         "Xyron Roleplay | Open.MP CEF"
@@ -127,8 +128,11 @@ static const gGpsPlaces[][eGpsDest] =
 };
 
 // ======================== STRUKTUR DATA ========================
+new MySQL:gDB = MYSQL_INVALID_HANDLE;
+
 enum ePlayerData
 {
+    pDbId,
     bool:pLoggedIn,
     bool:pRegistered,
     pPassHash[65],
@@ -171,6 +175,7 @@ enum ePlayerData
 
 new PlayerData[MAX_PLAYERS][ePlayerData];
 new pInvoiceReason[MAX_PLAYERS][MAX_INVOICES][32];
+new pInvoiceDbId[MAX_PLAYERS][MAX_INVOICES];
 new pContactName[MAX_PLAYERS][MAX_CONTACTS][24];
 new pContactNum[MAX_PLAYERS][MAX_CONTACTS][16];
 
@@ -195,6 +200,12 @@ new gNeedsTimer = -1;
 forward SyncAllPlayersHud();
 forward DecayAllPlayersNeeds();
 forward OnCefClientAction(playerid, const event_data[]);
+forward OnAccountCheck(playerid);
+forward OnAccountCreated(playerid);
+forward OnAccountLoaded(playerid);
+forward OnInventoryLoaded(playerid);
+forward OnContactsLoaded(playerid);
+forward OnInvoicesLoaded(playerid);
 
 // ======================== HELPER UMUM ========================
 stock FormatRupiah(amount, output[], size = sizeof(output))
@@ -231,13 +242,6 @@ stock FormatRupiah(amount, output[], size = sizeof(output))
 stock GetPlayerNameClean(playerid, name[], size = sizeof(name))
 {
     GetPlayerName(playerid, name, size);
-}
-
-stock GetAccountPath(playerid, path[], size = sizeof(path))
-{
-    new name[MAX_PLAYER_NAME];
-    GetPlayerName(playerid, name, sizeof(name));
-    format(path, size, "accounts/%s.ini", name);
 }
 
 stock GenerateSalt(salt[], size = sizeof(salt))
@@ -498,6 +502,7 @@ stock DestroyGroundDrop(dropIdx)
 // ======================== SIMPAN & MUAT AKUN ========================
 stock ResetPlayerData(playerid)
 {
+    PlayerData[playerid][pDbId] = 0;
     PlayerData[playerid][pLoggedIn] = false;
     PlayerData[playerid][pRegistered] = false;
     PlayerData[playerid][pPassHash][0] = EOS;
@@ -532,10 +537,12 @@ stock ResetPlayerData(playerid)
     // Default 1 invoice contoh
     PlayerData[playerid][pInvoiceCount] = 1;
     PlayerData[playerid][pInvoiceAmount][0] = 2500;
+    pInvoiceDbId[playerid][0] = 0;
     format(pInvoiceReason[playerid][0], 32, "BPJS Kesehatan Bulanan");
     for (new i = 1; i < MAX_INVOICES; i++)
     {
         PlayerData[playerid][pInvoiceAmount][i] = 0;
+        pInvoiceDbId[playerid][i] = 0;
         pInvoiceReason[playerid][i][0] = EOS;
     }
 
@@ -562,11 +569,20 @@ stock ResetPlayerData(playerid)
     PlayerData[playerid][pInvType][7] = ITEM_LOCKPICK;  PlayerData[playerid][pInvQty][7] = 3;
 }
 
+stock LogPhoneMessage(const senderName[], const senderNum[], const targetNum[], const channel[], const msg[])
+{
+    if (gDB == MYSQL_INVALID_HANDLE || mysql_errno(gDB) != 0) return;
+    new q[384];
+    mysql_format(gDB, q, sizeof(q),
+        "INSERT INTO `phone_messages` (`sender_name`,`sender_number`,`target_number`,`channel`,`message`) VALUES ('%e','%e','%e','%e','%e')",
+        senderName, senderNum, targetNum, channel, msg);
+    mysql_tquery(gDB, q);
+}
+
 stock SaveAccount(playerid)
 {
-    if (!PlayerData[playerid][pLoggedIn]) return;
-    new path[64], line[128];
-    GetAccountPath(playerid, path, sizeof(path));
+    if (!PlayerData[playerid][pLoggedIn] || PlayerData[playerid][pDbId] <= 0) return;
+    if (gDB == MYSQL_INVALID_HANDLE || mysql_errno(gDB) != 0) return;
 
     if (IsPlayerConnected(playerid) && GetPlayerState(playerid) != PLAYER_STATE_NONE)
     {
@@ -574,101 +590,211 @@ stock SaveAccount(playerid)
         GetPlayerFacingAngle(playerid, PlayerData[playerid][pPosA]);
     }
 
-    new File:f = fopen(path, io_write);
-    if (!f) return;
+    new q[512];
+    mysql_format(gDB, q, sizeof(q),
+        "UPDATE `accounts` SET `money`=%d,`bank`=%d,`skin`=%d,`score`=%d,`pos_x`=%f,`pos_y`=%f,`pos_z`=%f,`pos_a`=%f,`phone_number`='%e',`radio_freq`=%d,`hunger`=%d,`thirst`=%d,`sleep`=%d,`stress`=%d,`has_kta`=%d,`has_bpjs`=%d,`has_sks`=%d,`veh_model`=%d,`last_login`=NOW() WHERE `id`=%d",
+        PlayerData[playerid][pMoney],
+        PlayerData[playerid][pBank],
+        PlayerData[playerid][pSkin],
+        PlayerData[playerid][pScore],
+        PlayerData[playerid][pPosX],
+        PlayerData[playerid][pPosY],
+        PlayerData[playerid][pPosZ],
+        PlayerData[playerid][pPosA],
+        PlayerData[playerid][pPhoneNumber],
+        PlayerData[playerid][pRadioFreq],
+        PlayerData[playerid][pHunger],
+        PlayerData[playerid][pThirst],
+        PlayerData[playerid][pSleep],
+        PlayerData[playerid][pStress],
+        PlayerData[playerid][pHasKTA] ? 1 : 0,
+        PlayerData[playerid][pHasBPJS] ? 1 : 0,
+        PlayerData[playerid][pHasSKS] ? 1 : 0,
+        PlayerData[playerid][pPersonalVehModel],
+        PlayerData[playerid][pDbId]);
+    mysql_tquery(gDB, q);
 
-    format(line, sizeof(line), "pass=%s\n", PlayerData[playerid][pPassHash]); fwrite(f, line);
-    format(line, sizeof(line), "salt=%s\n", PlayerData[playerid][pSalt]); fwrite(f, line);
-    format(line, sizeof(line), "money=%d\n", PlayerData[playerid][pMoney]); fwrite(f, line);
-    format(line, sizeof(line), "bank=%d\n", PlayerData[playerid][pBank]); fwrite(f, line);
-    format(line, sizeof(line), "skin=%d\n", PlayerData[playerid][pSkin]); fwrite(f, line);
-    format(line, sizeof(line), "score=%d\n", PlayerData[playerid][pScore]); fwrite(f, line);
-    format(line, sizeof(line), "phone=%s\n", PlayerData[playerid][pPhoneNumber]); fwrite(f, line);
-    format(line, sizeof(line), "hunger=%d\n", PlayerData[playerid][pHunger]); fwrite(f, line);
-    format(line, sizeof(line), "thirst=%d\n", PlayerData[playerid][pThirst]); fwrite(f, line);
-    format(line, sizeof(line), "sleep=%d\n", PlayerData[playerid][pSleep]); fwrite(f, line);
-    format(line, sizeof(line), "stress=%d\n", PlayerData[playerid][pStress]); fwrite(f, line);
-    format(line, sizeof(line), "posx=%.2f\n", PlayerData[playerid][pPosX]); fwrite(f, line);
-    format(line, sizeof(line), "posy=%.2f\n", PlayerData[playerid][pPosY]); fwrite(f, line);
-    format(line, sizeof(line), "posz=%.2f\n", PlayerData[playerid][pPosZ]); fwrite(f, line);
-    format(line, sizeof(line), "posa=%.2f\n", PlayerData[playerid][pPosA]); fwrite(f, line);
-    format(line, sizeof(line), "vehmodel=%d\n", PlayerData[playerid][pPersonalVehModel]); fwrite(f, line);
+    // Sinkronkan inventory pemain ke tabel player_inventory
+    mysql_format(gDB, q, sizeof(q), "DELETE FROM `player_inventory` WHERE `account_id`=%d", PlayerData[playerid][pDbId]);
+    mysql_tquery(gDB, q);
 
     for (new i = 0; i < MAX_INV_SLOTS; i++)
     {
-        if (PlayerData[playerid][pInvType][i] > ITEM_NONE && PlayerData[playerid][pInvQty][i] > 0)
+        new t = PlayerData[playerid][pInvType][i];
+        new qty = PlayerData[playerid][pInvQty][i];
+        if (t > ITEM_NONE && qty > 0)
         {
-            format(line, sizeof(line), "inv%d=%d,%d\n", i, PlayerData[playerid][pInvType][i], PlayerData[playerid][pInvQty][i]);
-            fwrite(f, line);
+            mysql_format(gDB, q, sizeof(q),
+                "INSERT INTO `player_inventory` (`account_id`,`slot`,`item_type`,`qty`) VALUES (%d,%d,%d,%d)",
+                PlayerData[playerid][pDbId], i, t, qty);
+            mysql_tquery(gDB, q);
         }
     }
-    fclose(f);
 }
 
-stock bool:LoadAccount(playerid)
+stock FinishPlayerSpawn(playerid)
 {
-    new path[64], line[128];
-    GetAccountPath(playerid, path, sizeof(path));
-    if (!fexist(path)) return false;
+    if (CefIsPlayerHasLibrary(playerid)) CefInitBrowser(playerid, CEF_HUD_URL);
+    TogglePlayerSpectating(playerid, false);
+    SetSpawnInfo(playerid, 0, PlayerData[playerid][pSkin],
+                 PlayerData[playerid][pPosX], PlayerData[playerid][pPosY], PlayerData[playerid][pPosZ],
+                 PlayerData[playerid][pPosA], WEAPON_FIST, 0, WEAPON_FIST, 0, WEAPON_FIST, 0);
+    SpawnPlayer(playerid);
+}
 
-    new File:f = fopen(path, io_read);
-    if (!f) return false;
+public OnAccountCheck(playerid)
+{
+    if (!IsPlayerConnected(playerid)) return 1;
+    new name[MAX_PLAYER_NAME], msg[256];
+    GetPlayerName(playerid, name, sizeof(name));
 
-    new bool:clearedInv = false;
-    while (fread(f, line))
+    if (cache_num_rows() > 0)
     {
-        new len = strlen(line);
-        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
-        {
-            line[--len] = EOS;
-        }
-        new eq = strfind(line, "=");
-        if (eq <= 0) continue;
-        new key[24], val[96];
-        strmid(key, line, 0, eq, sizeof(key));
-        strmid(val, line, eq + 1, len, sizeof(val));
+        PlayerData[playerid][pRegistered] = true;
+        cache_get_value_name_int(0, "id", PlayerData[playerid][pDbId]);
+        cache_get_value_name(0, "password", PlayerData[playerid][pPassHash], 65);
+        cache_get_value_name(0, "salt", PlayerData[playerid][pSalt], 17);
+        format(msg, sizeof(msg),
+            "{FFFFFF}Halo {FBBF24}%s{FFFFFF}!\nAkunmu terdaftar di MySQL. Masukkan password untuk masuk:", name);
+        ShowPlayerDialog(playerid, DLG_LOGIN, DIALOG_STYLE_PASSWORD, "Login — Xyron RP", msg, "Masuk", "Keluar");
+    }
+    else
+    {
+        PlayerData[playerid][pRegistered] = false;
+        format(msg, sizeof(msg),
+            "{FFFFFF}Halo {FBBF24}%s{FFFFFF}!\nBuat password baru (min. 4 karakter) untuk mendaftar:", name);
+        ShowPlayerDialog(playerid, DLG_REGISTER, DIALOG_STYLE_PASSWORD, "Daftar — Xyron RP", msg, "Daftar", "Keluar");
+    }
+    return 1;
+}
 
-        if (!strcmp(key, "pass")) strmid(PlayerData[playerid][pPassHash], val, 0, strlen(val), 65);
-        else if (!strcmp(key, "salt")) strmid(PlayerData[playerid][pSalt], val, 0, strlen(val), 17);
-        else if (!strcmp(key, "money")) PlayerData[playerid][pMoney] = strval(val);
-        else if (!strcmp(key, "bank")) PlayerData[playerid][pBank] = strval(val);
-        else if (!strcmp(key, "skin")) PlayerData[playerid][pSkin] = strval(val);
-        else if (!strcmp(key, "score")) PlayerData[playerid][pScore] = strval(val);
-        else if (!strcmp(key, "phone")) strmid(PlayerData[playerid][pPhoneNumber], val, 0, strlen(val), 16);
-        else if (!strcmp(key, "hunger")) PlayerData[playerid][pHunger] = strval(val);
-        else if (!strcmp(key, "thirst")) PlayerData[playerid][pThirst] = strval(val);
-        else if (!strcmp(key, "sleep")) PlayerData[playerid][pSleep] = strval(val);
-        else if (!strcmp(key, "stress")) PlayerData[playerid][pStress] = strval(val);
-        else if (!strcmp(key, "posx")) PlayerData[playerid][pPosX] = floatstr(val);
-        else if (!strcmp(key, "posy")) PlayerData[playerid][pPosY] = floatstr(val);
-        else if (!strcmp(key, "posz")) PlayerData[playerid][pPosZ] = floatstr(val);
-        else if (!strcmp(key, "posa")) PlayerData[playerid][pPosA] = floatstr(val);
-        else if (!strcmp(key, "vehmodel")) PlayerData[playerid][pPersonalVehModel] = strval(val);
-        else if (strlen(key) > 3 && key[0] == 'i' && key[1] == 'n' && key[2] == 'v')
+public OnAccountCreated(playerid)
+{
+    if (!IsPlayerConnected(playerid)) return 1;
+    PlayerData[playerid][pDbId] = cache_insert_id();
+    PlayerData[playerid][pLoggedIn] = true;
+    PlayerData[playerid][pRegistered] = true;
+
+    // Seed invoice & kontak awal di MySQL
+    new q[256];
+    mysql_format(gDB, q, sizeof(q),
+        "INSERT INTO `player_invoices` (`account_id`,`reason`,`amount`,`paid`) VALUES (%d,'BPJS Kesehatan Bulanan',2500,0)",
+        PlayerData[playerid][pDbId]);
+    mysql_tquery(gDB, q);
+    mysql_format(gDB, q, sizeof(q),
+        "INSERT INTO `player_contacts` (`account_id`,`name`,`phone_number`) VALUES (%d,'Layanan Polisi','110'),(%d,'Rumah Sakit EMS','118')",
+        PlayerData[playerid][pDbId], PlayerData[playerid][pDbId]);
+    mysql_tquery(gDB, q);
+
+    SaveAccount(playerid);
+    FinishPlayerSpawn(playerid);
+    SendClientMessage(playerid, 0x22C55EFF, "[AKUN] Pendaftaran berhasil & tersimpan di MySQL!");
+    return 1;
+}
+
+public OnAccountLoaded(playerid)
+{
+    if (!IsPlayerConnected(playerid) || cache_num_rows() <= 0) return 1;
+
+    new tmpBool;
+    cache_get_value_name_int(0, "id", PlayerData[playerid][pDbId]);
+    cache_get_value_name_int(0, "money", PlayerData[playerid][pMoney]);
+    cache_get_value_name_int(0, "bank", PlayerData[playerid][pBank]);
+    cache_get_value_name_int(0, "skin", PlayerData[playerid][pSkin]);
+    cache_get_value_name_int(0, "score", PlayerData[playerid][pScore]);
+    cache_get_value_name_float(0, "pos_x", PlayerData[playerid][pPosX]);
+    cache_get_value_name_float(0, "pos_y", PlayerData[playerid][pPosY]);
+    cache_get_value_name_float(0, "pos_z", PlayerData[playerid][pPosZ]);
+    cache_get_value_name_float(0, "pos_a", PlayerData[playerid][pPosA]);
+    cache_get_value_name(0, "phone_number", PlayerData[playerid][pPhoneNumber], 16);
+    cache_get_value_name_int(0, "radio_freq", PlayerData[playerid][pRadioFreq]);
+    cache_get_value_name_int(0, "hunger", PlayerData[playerid][pHunger]);
+    cache_get_value_name_int(0, "thirst", PlayerData[playerid][pThirst]);
+    cache_get_value_name_int(0, "sleep", PlayerData[playerid][pSleep]);
+    cache_get_value_name_int(0, "stress", PlayerData[playerid][pStress]);
+    cache_get_value_name_int(0, "veh_model", PlayerData[playerid][pPersonalVehModel]);
+    cache_get_value_name_int(0, "has_kta", tmpBool);  PlayerData[playerid][pHasKTA] = (tmpBool != 0);
+    cache_get_value_name_int(0, "has_bpjs", tmpBool); PlayerData[playerid][pHasBPJS] = (tmpBool != 0);
+    cache_get_value_name_int(0, "has_sks", tmpBool);  PlayerData[playerid][pHasSKS] = (tmpBool != 0);
+
+    PlayerData[playerid][pLoggedIn] = true;
+
+    new q[160];
+    mysql_format(gDB, q, sizeof(q), "SELECT `slot`,`item_type`,`qty` FROM `player_inventory` WHERE `account_id`=%d", PlayerData[playerid][pDbId]);
+    mysql_tquery(gDB, q, "OnInventoryLoaded", "i", playerid);
+
+    mysql_format(gDB, q, sizeof(q), "SELECT `name`,`phone_number` FROM `player_contacts` WHERE `account_id`=%d LIMIT %d", PlayerData[playerid][pDbId], MAX_CONTACTS);
+    mysql_tquery(gDB, q, "OnContactsLoaded", "i", playerid);
+
+    mysql_format(gDB, q, sizeof(q), "SELECT `id`,`reason`,`amount`,`paid` FROM `player_invoices` WHERE `account_id`=%d ORDER BY `id` DESC LIMIT %d", PlayerData[playerid][pDbId], MAX_INVOICES);
+    mysql_tquery(gDB, q, "OnInvoicesLoaded", "i", playerid);
+
+    FinishPlayerSpawn(playerid);
+    SendClientMessage(playerid, 0x22C55EFF, "[AKUN] Login berhasil! Data akun dimuat dari MySQL.");
+    return 1;
+}
+
+public OnInventoryLoaded(playerid)
+{
+    if (!IsPlayerConnected(playerid)) return 1;
+    new rows = cache_num_rows();
+    if (rows <= 0) return 1;
+
+    for (new s = 0; s < MAX_INV_SLOTS; s++)
+    {
+        PlayerData[playerid][pInvType][s] = ITEM_NONE;
+        PlayerData[playerid][pInvQty][s] = 0;
+    }
+    for (new r = 0; r < rows; r++)
+    {
+        new slot, t, qty;
+        cache_get_value_name_int(r, "slot", slot);
+        cache_get_value_name_int(r, "item_type", t);
+        cache_get_value_name_int(r, "qty", qty);
+        if (slot >= 0 && slot < MAX_INV_SLOTS && t > ITEM_NONE && t < sizeof(gItemMeta) && qty > 0)
         {
-            if (!clearedInv)
-            {
-                for (new s = 0; s < MAX_INV_SLOTS; s++)
-                {
-                    PlayerData[playerid][pInvType][s] = ITEM_NONE;
-                    PlayerData[playerid][pInvQty][s] = 0;
-                }
-                clearedInv = true;
-            }
-            new slot = strval(key[3]);
-            new comma = strfind(val, ",");
-            if (slot >= 0 && slot < MAX_INV_SLOTS && comma > 0)
-            {
-                new sType[8], sQty[12];
-                strmid(sType, val, 0, comma, sizeof(sType));
-                strmid(sQty, val, comma + 1, strlen(val), sizeof(sQty));
-                PlayerData[playerid][pInvType][slot] = strval(sType);
-                PlayerData[playerid][pInvQty][slot] = strval(sQty);
-            }
+            PlayerData[playerid][pInvType][slot] = t;
+            PlayerData[playerid][pInvQty][slot] = qty;
         }
     }
-    fclose(f);
-    return true;
+    SyncPlayerInventoryCef(playerid);
+    return 1;
+}
+
+public OnContactsLoaded(playerid)
+{
+    if (!IsPlayerConnected(playerid)) return 1;
+    new rows = cache_num_rows();
+    if (rows <= 0) return 1;
+
+    PlayerData[playerid][pContactCount] = 0;
+    for (new r = 0; r < rows && r < MAX_CONTACTS; r++)
+    {
+        cache_get_value_name(r, "name", pContactName[playerid][r], 24);
+        cache_get_value_name(r, "phone_number", pContactNum[playerid][r], 16);
+        PlayerData[playerid][pContactCount]++;
+    }
+    return 1;
+}
+
+public OnInvoicesLoaded(playerid)
+{
+    if (!IsPlayerConnected(playerid)) return 1;
+    new rows = cache_num_rows();
+    if (rows <= 0) return 1;
+
+    PlayerData[playerid][pInvoiceCount] = 0;
+    for (new r = 0; r < rows && r < MAX_INVOICES; r++)
+    {
+        new paid;
+        cache_get_value_name_int(r, "id", pInvoiceDbId[playerid][r]);
+        cache_get_value_name(r, "reason", pInvoiceReason[playerid][r], 32);
+        cache_get_value_name_int(r, "amount", PlayerData[playerid][pInvoiceAmount][r]);
+        cache_get_value_name_int(r, "paid", paid);
+        if (paid) PlayerData[playerid][pInvoiceAmount][r] = 0;
+        PlayerData[playerid][pInvoiceCount]++;
+    }
+    return 1;
 }
 
 // ======================== MENU & DIALOG HELPERS ========================
@@ -917,7 +1043,7 @@ main()
 
 public OnGameModeInit()
 {
-    SetGameModeText("Xyron RP CEF v" SERVER_VERSION);
+    SetGameModeText("Xyron RP CEF MySQL v" SERVER_VERSION);
     UsePlayerPedAnims();
     ShowPlayerMarkers(PLAYER_MARKERS_MODE_GLOBAL);
     ShowNameTags(true);
@@ -942,6 +1068,17 @@ public OnGameModeInit()
     AddStaticVehicle(522, 1485.0, -1725.0, 13.2, 180.0, 1, 6); // NRG-500
     AddStaticVehicle(420, 1468.0, -1735.0, 13.4, 270.0, 6, 1); // Taxi
 
+    // Koneksi MySQL dari file mysql.ini di root server (isi host/user/password/database Lemehost di sana)
+    gDB = mysql_connect_file("mysql.ini");
+    if (gDB == MYSQL_INVALID_HANDLE || mysql_errno(gDB) != 0)
+    {
+        printf("[MYSQL] GAGAL terkoneksi! Error=%d. Cek mysql.ini dan pastikan database/xyron_rp.sql sudah diimport.", mysql_errno(gDB));
+    }
+    else
+    {
+        print("[MYSQL] Berhasil terkoneksi ke database MySQL via mysql.ini!");
+    }
+
     gHudTimer = SetTimer("SyncAllPlayersHud", 3000, true);
     gNeedsTimer = SetTimer("DecayAllPlayersNeeds", 60000, true);
     return 1;
@@ -954,6 +1091,11 @@ public OnGameModeExit()
     for (new i = 0; i < MAX_PLAYERS; i++)
     {
         if (IsPlayerConnected(i) && PlayerData[i][pLoggedIn]) SaveAccount(i);
+    }
+    if (gDB != MYSQL_INVALID_HANDLE)
+    {
+        mysql_close(gDB);
+        gDB = MYSQL_INVALID_HANDLE;
     }
     return 1;
 }
@@ -990,8 +1132,7 @@ public OnPlayerConnect(playerid)
 {
     ResetPlayerData(playerid);
 
-    new path[64], name[MAX_PLAYER_NAME], msg[256];
-    GetAccountPath(playerid, path, sizeof(path));
+    new name[MAX_PLAYER_NAME], q[160];
     GetPlayerName(playerid, name, sizeof(name));
 
     SetSpawnInfo(playerid, 0, PlayerData[playerid][pSkin],
@@ -1003,19 +1144,15 @@ public OnPlayerConnect(playerid)
     SendClientMessage(playerid, 0x94A3B8FF, "Ketik /help untuk daftar semua fitur & perintah.");
     SendClientMessage(playerid, 0x38BDF8FF, "==========================================");
 
-    if (fexist(path) && LoadAccount(playerid))
+    if (gDB != MYSQL_INVALID_HANDLE && mysql_errno(gDB) == 0)
     {
-        PlayerData[playerid][pRegistered] = true;
-        format(msg, sizeof(msg),
-            "{FFFFFF}Halo {FBBF24}%s{FFFFFF}!\nAkunmu terdaftar. Masukkan password untuk masuk:", name);
-        ShowPlayerDialog(playerid, DLG_LOGIN, DIALOG_STYLE_PASSWORD, "Login — Xyron RP", msg, "Masuk", "Keluar");
+        mysql_format(gDB, q, sizeof(q),
+            "SELECT `id`,`password`,`salt` FROM `accounts` WHERE `username`='%e' LIMIT 1", name);
+        mysql_tquery(gDB, q, "OnAccountCheck", "i", playerid);
     }
     else
     {
-        PlayerData[playerid][pRegistered] = false;
-        format(msg, sizeof(msg),
-            "{FFFFFF}Halo {FBBF24}%s{FFFFFF}!\nBuat password baru (min. 4 karakter) untuk mendaftar:", name);
-        ShowPlayerDialog(playerid, DLG_REGISTER, DIALOG_STYLE_PASSWORD, "Daftar — Xyron RP", msg, "Daftar", "Keluar");
+        SendClientMessage(playerid, 0xEF4444FF, "[MYSQL] Database belum terhubung! Periksa mysql.ini di server.");
     }
     return 1;
 }
@@ -1125,19 +1262,14 @@ public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
                 return ShowPlayerDialog(playerid, DLG_REGISTER, DIALOG_STYLE_PASSWORD,
                     "Daftar — Xyron RP", "{EF4444}Password minimal 4 karakter!\nMasukkan password baru:", "Daftar", "Keluar");
             }
+            new name[MAX_PLAYER_NAME], q[320];
+            GetPlayerName(playerid, name, sizeof(name));
             GenerateSalt(PlayerData[playerid][pSalt], 17);
             SHA256_PassHash(inputtext, PlayerData[playerid][pSalt], PlayerData[playerid][pPassHash], 65);
-            PlayerData[playerid][pLoggedIn] = true;
-            PlayerData[playerid][pRegistered] = true;
-            SaveAccount(playerid);
-
-            if (CefIsPlayerHasLibrary(playerid)) CefInitBrowser(playerid, CEF_HUD_URL);
-            TogglePlayerSpectating(playerid, false);
-            SetSpawnInfo(playerid, 0, PlayerData[playerid][pSkin],
-                         PlayerData[playerid][pPosX], PlayerData[playerid][pPosY], PlayerData[playerid][pPosZ],
-                         PlayerData[playerid][pPosA], WEAPON_FIST, 0, WEAPON_FIST, 0, WEAPON_FIST, 0);
-            SpawnPlayer(playerid);
-            SendClientMessage(playerid, 0x22C55EFF, "[AKUN] Pendaftaran berhasil! Selamat bermain.");
+            mysql_format(gDB, q, sizeof(q),
+                "INSERT INTO `accounts` (`username`,`password`,`salt`,`phone_number`) VALUES ('%e','%e','%e','%e')",
+                name, PlayerData[playerid][pPassHash], PlayerData[playerid][pSalt], PlayerData[playerid][pPhoneNumber]);
+            mysql_tquery(gDB, q, "OnAccountCreated", "i", playerid);
             return 1;
         }
         case DLG_LOGIN:
@@ -1150,14 +1282,10 @@ public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
                 return ShowPlayerDialog(playerid, DLG_LOGIN, DIALOG_STYLE_PASSWORD,
                     "Login — Xyron RP", "{EF4444}Password salah!\nMasukkan password akunmu:", "Masuk", "Keluar");
             }
-            PlayerData[playerid][pLoggedIn] = true;
-            if (CefIsPlayerHasLibrary(playerid)) CefInitBrowser(playerid, CEF_HUD_URL);
-            TogglePlayerSpectating(playerid, false);
-            SetSpawnInfo(playerid, 0, PlayerData[playerid][pSkin],
-                         PlayerData[playerid][pPosX], PlayerData[playerid][pPosY], PlayerData[playerid][pPosZ],
-                         PlayerData[playerid][pPosA], WEAPON_FIST, 0, WEAPON_FIST, 0, WEAPON_FIST, 0);
-            SpawnPlayer(playerid);
-            SendClientMessage(playerid, 0x22C55EFF, "[AKUN] Login berhasil! Data kamu telah dimuat.");
+            new q[256];
+            mysql_format(gDB, q, sizeof(q),
+                "SELECT * FROM `accounts` WHERE `id`=%d LIMIT 1", PlayerData[playerid][pDbId]);
+            mysql_tquery(gDB, q, "OnAccountLoaded", "i", playerid);
             return 1;
         }
         case DLG_INVENTORY:
@@ -1385,6 +1513,12 @@ public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
                 return SendClientMessage(playerid, 0xEF4444FF, "[INVOICE] Saldo bank tidak cukup untuk membayar tagihan.");
             PlayerData[playerid][pBank] -= amt;
             PlayerData[playerid][pInvoiceAmount][listitem] = 0;
+            if (gDB != MYSQL_INVALID_HANDLE && pInvoiceDbId[playerid][listitem] > 0)
+            {
+                new q[128];
+                mysql_format(gDB, q, sizeof(q), "UPDATE `player_invoices` SET `paid`=1 WHERE `id`=%d", pInvoiceDbId[playerid][listitem]);
+                mysql_tquery(gDB, q);
+            }
             SendClientMessage(playerid, 0x22C55EFF, "[INVOICE] Tagihan berhasil dibayar!");
             SyncPlayerHud(playerid);
             return 1;
@@ -1432,6 +1566,14 @@ public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
             new idx = PlayerData[playerid][pContactCount]++;
             strmid(pContactName[playerid][idx], inputtext, 0, sp, 24);
             strmid(pContactNum[playerid][idx], inputtext, sp + 1, strlen(inputtext), 16);
+            if (gDB != MYSQL_INVALID_HANDLE && PlayerData[playerid][pDbId] > 0)
+            {
+                new q[192];
+                mysql_format(gDB, q, sizeof(q),
+                    "INSERT INTO `player_contacts` (`account_id`,`name`,`phone_number`) VALUES (%d,'%e','%e')",
+                    PlayerData[playerid][pDbId], pContactName[playerid][idx], pContactNum[playerid][idx]);
+                mysql_tquery(gDB, q);
+            }
             SendClientMessage(playerid, 0x22C55EFF, "[KONTAK] Kontak baru disimpan!");
             return 1;
         }
@@ -1449,6 +1591,7 @@ public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
             GetPlayerName(playerid, name, sizeof(name));
             format(msg, sizeof(msg), "[WA] %s: %s", name, inputtext);
             SendClientMessageToAll(0x22C55EFF, msg);
+            LogPhoneMessage(name, PlayerData[playerid][pPhoneNumber], "GROUP", "wa", inputtext);
             return 1;
         }
     }
@@ -1644,6 +1787,7 @@ public OnPlayerCommandText(playerid, cmdtext[])
         GetPlayerName(playerid, name, sizeof(name));
         format(msg, sizeof(msg), "[YELLOW PAGES] %s (%s): %s", name, PlayerData[playerid][pPhoneNumber], params);
         SendClientMessageToAll(0xFACC15FF, msg);
+        LogPhoneMessage(name, PlayerData[playerid][pPhoneNumber], "ALL", "iklan", params);
         return 1;
     }
     if (!strcmp(cmd, "/twt", true))
@@ -1653,6 +1797,7 @@ public OnPlayerCommandText(playerid, cmdtext[])
         GetPlayerName(playerid, name, sizeof(name));
         format(msg, sizeof(msg), "[X] @%s: %s", name, params);
         SendClientMessageToAll(0x38BDF8FF, msg);
+        LogPhoneMessage(name, PlayerData[playerid][pPhoneNumber], "ALL", "twt", params);
         return 1;
     }
     if (!strcmp(cmd, "/call", true))
@@ -1677,6 +1822,7 @@ public OnPlayerCommandText(playerid, cmdtext[])
         GetPlayerName(playerid, name, sizeof(name));
         format(msg, sizeof(msg), "[SMS dari %s] %s", name, txt);
         SendClientMessage(tid, 0xFBBF24FF, msg);
+        LogPhoneMessage(name, PlayerData[playerid][pPhoneNumber], PlayerData[tid][pPhoneNumber], "sms", txt);
         SendClientMessage(playerid, 0x22C55EFF, "[SMS] Pesan terkirim.");
         return 1;
     }
