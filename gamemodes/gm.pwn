@@ -182,11 +182,15 @@ enum eFactionDutySpot
 };
 
 static const gFactionSpots[][eFactionDutySpot] = {
-    {FACTION_POLICE,   "Markas Polisi (SAPD)",   1554.9, -1675.6, 16.2,  246.7,   63.9, 1003.6, 6,  10},
-    {FACTION_EMS,      "RS All Saints (EMS)",    1172.9, -1323.3, 15.4,  203.9,  -49.7, 1001.8, 1,  20},
-    {FACTION_GOV,      "Balai Kota (Pemkot)",    1481.0, -1772.3, 18.8,  389.8,  173.8, 1008.4, 3,  30},
-    {FACTION_PEDAGANG, "Lounge Pedagang LS",     2000.3, -1445.0, 13.6, 1212.1,  -26.2, 1000.9, 3,  40},
-    {FACTION_GOJEK,    "Basecamp Gojek/Grab",    1778.1, -1701.2, 13.5, 1778.1, -1701.2,   13.5, 0,  0}
+    {FACTION_POLICE,   "Markas Polisi (SAPD)",     1554.9, -1675.6, 16.2,  246.7,   63.9, 1003.6, 6,  10},
+    {FACTION_POLICE,   "Markas SAPD CopyGM",       956.1,  2468.8, 10.9,  935.0, 2478.4,   23.2, 0,   0},
+    {FACTION_EMS,      "RS All Saints (EMS)",      1172.9, -1323.3, 15.4,  203.9,  -49.7, 1001.8, 1,  20},
+    {FACTION_EMS,      "RS EMS CopyGM",            1919.5,  602.4, 12.1,  203.9,  -49.7, 1001.8, 1,  21},
+    {FACTION_GOV,      "Balai Kota CopyGM",        1122.8, -2037.0, 69.9, 2485.8,   27.7, 1069.7, 3,  31},
+    {FACTION_GOV,      "Balai Kota Pershing",      1481.0, -1772.3, 18.8,  389.8,  173.8, 1008.4, 3,  30},
+    {FACTION_PEDAGANG, "Pedagang Pantai CopyGM",   494.0,  -1816.7,  5.5, 1212.1,  -26.2, 1000.9, 3,  41},
+    {FACTION_PEDAGANG, "Lounge Pedagang LS",       2000.3, -1445.0, 13.6, 1212.1,  -26.2, 1000.9, 3,  40},
+    {FACTION_GOJEK,    "Basecamp Gojek/Grab",      1778.1, -1701.2, 13.5, 1778.1, -1701.2,   13.5, 0,   0}
 };
 
 static const gFactionNames[][] = {
@@ -492,7 +496,8 @@ static const gShopLocations[][eShopLoc] = {
     {"Tech Zone Market",     true,   1124.2, -1489.0, 22.8},
     {"Tech Zone SF",         true,  -1980.8,   138.0, 27.7},
     {"Tech Zone LV",         true,   2104.5,  2257.6, 11.0},
-    {"Tech Zone East LS",    true,   2407.1, -1386.4, 24.1}
+    {"Tech Zone East LS",    true,   2407.1, -1386.4, 24.1},
+    {"24/7 East LS CopyGM",  false,  2520.0, -1526.8, 22.5}
 };
 
 new gHudTimer = -1;
@@ -2319,6 +2324,7 @@ public OnPlayerKeyStateChange(playerid, KEY:newkeys, KEY:oldkeys)
 #include "gamemodes/modules/anticheat_admin.inc"
 #include "gamemodes/modules/rp_ems_police.inc"
 #include "gamemodes/modules/rp_vehicles.inc"
+#include "gamemodes/modules/copygm_mappings.inc"
 
 public OnGameModeInit()
 {
@@ -2375,6 +2381,7 @@ public OnGameModeInit()
     gDB = ConnectMySqlSafe("mysql.ini");
 
     LoadTokoGadgetMapping();
+    LoadCopyGmMappings();
     for (new f = 0; f < sizeof(gFactionSpots); f++)
     {
         CreatePickup(1275, 1, gFactionSpots[f][fdX], gFactionSpots[f][fdY], gFactionSpots[f][fdZ], 0);
@@ -2458,6 +2465,7 @@ public DecayAllPlayersNeeds()
 
 public OnPlayerConnect(playerid)
 {
+    RemoveCopyGmBuildingsForPlayer(playerid);
     ResetPlayerData(playerid);
     pUcpName[playerid][0] = EOS; pIcName[playerid][0] = EOS;
     pDob[playerid][0] = EOS; pBirthplace[playerid][0] = EOS;

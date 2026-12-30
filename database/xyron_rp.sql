@@ -1,11 +1,26 @@
 -- =====================================================================
--- Xyron Roleplay — Open.MP + CEF MySQL Schema
+-- Xyron Roleplay — Open.MP + CEF MySQL Schema (Schema v6)
 -- Kompatibel dengan MySQL 5.7+ / MariaDB 10.3+ (phpMyAdmin Lemehost)
 -- Import file ini langsung ke database MySQL kamu di phpMyAdmin.
 -- =====================================================================
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
+
+CREATE TABLE IF NOT EXISTS `schema_migrations` (
+    `version` INT UNSIGNED NOT NULL,
+    `applied_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `note` VARCHAR(120) NOT NULL,
+    PRIMARY KEY (`version`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO `schema_migrations` (`version`, `note`) VALUES
+    (1, 'base'),
+    (2, 'data_kb'),
+    (3, 'factions_atm'),
+    (4, 'ucp_auth'),
+    (5, 'rp_police_ems_vehicles'),
+    (6, 'logs_bans_groups');
 
 CREATE TABLE IF NOT EXISTS `accounts` (
     `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -30,10 +45,18 @@ CREATE TABLE IF NOT EXISTS `accounts` (
     `has_bpjs` TINYINT(1) NOT NULL DEFAULT 1,
     `has_sks` TINYINT(1) NOT NULL DEFAULT 1,
     `veh_model` INT NOT NULL DEFAULT 560,
-  `data_kb` BIGINT NOT NULL DEFAULT 512000,
-  `faction` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-  `faction_rank` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    `data_kb` BIGINT NOT NULL DEFAULT 512000,
+    `faction` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    `faction_rank` TINYINT UNSIGNED NOT NULL DEFAULT 0,
     `admin_level` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    `ucp_name` VARCHAR(24) NOT NULL DEFAULT '',
+    `ic_name` VARCHAR(32) NOT NULL DEFAULT '',
+    `dob` VARCHAR(16) NOT NULL DEFAULT '01/01/2000',
+    `birthplace` VARCHAR(32) NOT NULL DEFAULT 'Indonesia',
+    `gender` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    `has_sim` TINYINT(1) NOT NULL DEFAULT 0,
+    `sim_expire_ts` INT UNSIGNED NOT NULL DEFAULT 0,
+    `jail_sec` INT UNSIGNED NOT NULL DEFAULT 0,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `last_login` TIMESTAMP NULL DEFAULT NULL,
     PRIMARY KEY (`id`),
@@ -87,14 +110,89 @@ CREATE TABLE IF NOT EXISTS `phone_messages` (
     KEY `idx_messages_target` (`target_number`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-SET FOREIGN_KEY_CHECKS = 1;
-
-
 CREATE TABLE IF NOT EXISTS `dynamic_atms` (
-  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `x` FLOAT NOT NULL,
-  `y` FLOAT NOT NULL,
-  `z` FLOAT NOT NULL,
-  `rz` FLOAT NOT NULL DEFAULT 0.0,
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `x` FLOAT NOT NULL,
+    `y` FLOAT NOT NULL,
+    `z` FLOAT NOT NULL,
+    `rz` FLOAT NOT NULL DEFAULT 0.0,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `transaction_logs` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `account_id` INT UNSIGNED NOT NULL,
+    `player_name` VARCHAR(32) NOT NULL,
+    `tx_type` VARCHAR(24) NOT NULL,
+    `currency` VARCHAR(16) NOT NULL,
+    `delta` INT NOT NULL,
+    `after_val` INT NOT NULL,
+    `reason` VARCHAR(96) NOT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_tx_acc` (`account_id`),
+    KEY `idx_tx_time` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bans` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `username` VARCHAR(32) NOT NULL,
+    `ip` VARCHAR(45) NOT NULL DEFAULT '',
+    `admin_name` VARCHAR(32) NOT NULL,
+    `reason` VARCHAR(120) NOT NULL,
+    `expires_at` INT UNSIGNED NOT NULL DEFAULT 0,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_ban_user` (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `player_vehicles` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `account_id` INT UNSIGNED NOT NULL,
+    `model` INT NOT NULL,
+    `color1` INT NOT NULL DEFAULT 0,
+    `color2` INT NOT NULL DEFAULT 1,
+    `fuel` TINYINT UNSIGNED NOT NULL DEFAULT 100,
+    `insured` TINYINT(1) NOT NULL DEFAULT 1,
+    `pos_x` FLOAT NOT NULL DEFAULT 1492.5,
+    `pos_y` FLOAT NOT NULL DEFAULT -1732.0,
+    `pos_z` FLOAT NOT NULL DEFAULT 13.4,
+    `pos_a` FLOAT NOT NULL DEFAULT 90.0,
+    PRIMARY KEY (`id`),
+    KEY `idx_pv_acc` (`account_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `criminal_records` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `account_id` INT UNSIGNED NOT NULL,
+    `officer_name` VARCHAR(32) NOT NULL,
+    `charge` VARCHAR(96) NOT NULL,
+    `fine_amount` INT NOT NULL DEFAULT 0,
+    `jail_sec` INT NOT NULL DEFAULT 0,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_cr_acc` (`account_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `group_messages` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `group_id` INT NOT NULL,
+    `sender_name` VARCHAR(32) NOT NULL,
+    `message` VARCHAR(160) NOT NULL,
+    `is_voice` TINYINT(1) NOT NULL DEFAULT 0,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_grp_id` (`group_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `admin_reports` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `reporter` VARCHAR(32) NOT NULL,
+    `target_name` VARCHAR(32) NOT NULL DEFAULT '',
+    `reason` VARCHAR(128) NOT NULL,
+    `status` VARCHAR(16) NOT NULL DEFAULT 'open',
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+SET FOREIGN_KEY_CHECKS = 1;
