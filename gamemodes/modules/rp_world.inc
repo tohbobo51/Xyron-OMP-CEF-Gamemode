@@ -63,17 +63,17 @@ stock GetWeatherLabel(wid, out[], size = sizeof(out))
 public SyncWorldCef(playerid)
 {
     if (!IsPlayerConnected(playerid)) return;
-    new curLbl[32], nextLbl[32], zName[32], zoneType[16], json[256];
+    new curLbl[32], nextLbl[32], curZoneName[32], zoneType[16], json[256];
     GetWeatherLabel(gCurrentWeatherId, curLbl, sizeof(curLbl));
     GetWeatherLabel(gNextWeatherId, nextLbl, sizeof(nextLbl));
-    if (IsPlayerInSafeZone(playerid, zName, sizeof(zName))) format(zoneType, sizeof(zoneType), "safe");
-    else if (IsPlayerInRedZone(playerid, zName, sizeof(zName))) format(zoneType, sizeof(zoneType), "red");
-    else { format(zoneType, sizeof(zoneType), "normal"); format(zName, sizeof(zName), "Los Santos"); }
+    if (IsPlayerInSafeZone(playerid, curZoneName, sizeof(curZoneName))) format(zoneType, sizeof(zoneType), "safe");
+    else if (IsPlayerInRedZone(playerid, curZoneName, sizeof(curZoneName))) format(zoneType, sizeof(zoneType), "red");
+    else { format(zoneType, sizeof(zoneType), "normal"); format(curZoneName, sizeof(curZoneName), "Los Santos"); }
 
     format(json, sizeof(json),
         "{\"wibTs\":%d,\"hour\":%d,\"min\":%d,\"weatherId\":%d,\"weather\":\"%s\",\"nextWeather\":\"%s\",\"zoneType\":\"%s\",\"zoneName\":\"%s\",\"maintenance\":%s}",
         GetWibTimestamp(), GetWibHour(), GetWibMinute(),
-        gCurrentWeatherId, curLbl, nextLbl, zoneType, zName,
+        gCurrentWeatherId, curLbl, nextLbl, zoneType, curZoneName,
         gMaintenanceMode ? "true" : "false");
     SendApkCefPacket(playerid, EV_WORLD_SYNC, json);
 }

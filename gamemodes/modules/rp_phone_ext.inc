@@ -118,7 +118,7 @@ stock HandleGroupChatPacket(playerid, const jsonStr[])
     ModuleJsonGetStr(jsonStr, "text", msgText, sizeof(msgText));
     if (!isVoice && !strlen(msgText)) return;
 
-    new cost = isVoice ? (sec * gDataCost[COST_VOICE_SEC]) : gDataCost[COST_CHAT_MSG];
+    new cost = isVoice ? (sec * gDataCost[COST_VOICENOTE_SEC]) : gDataCost[COST_CHAT_TEXT];
     if (!UseData(playerid, cost, "whatsapp")) return;
 
     new sname[MAX_PLAYER_NAME];

@@ -109,7 +109,7 @@ enum eDataCostTable
     COST_GPS_SEARCH
 };
 
-static const gDataCost[eDataCostTable] = {
+new const gDataCost[eDataCostTable] = {
     3,     // COST_CHAT_TEXT (WA / DM X)
     250,   // COST_SEND_PHOTO
     3,     // COST_VOICENOTE_SEC

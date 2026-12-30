@@ -173,7 +173,7 @@ stock bool:HandleVehicleRpCommands(playerid, const cmd[], const params[])
         sscanf_two_int_str(params, c1, c2Str, sizeof(c2Str));
         new c2 = strlen(c2Str) ? strval(c2Str) : c1;
         new vid = GetPlayerVehicleID(playerid);
-        ChangeVehicleColor(vid, c1, c2);
+        ChangeVehicleColours(vid, c1, c2);
         gVehColor1[vid] = c1;
         gVehColor2[vid] = c2;
         SendClientMessage(playerid, 0x22C55EFF, "[BENGKEL] Warna cat kendaraan berhasil diganti!");
@@ -183,9 +183,9 @@ stock bool:HandleVehicleRpCommands(playerid, const cmd[], const params[])
     {
         if (!IsPlayerInAnyVehicle(playerid)) return SendClientMessage(playerid, 0xEF4444FF, "[BENGKEL] Masuk ke kendaraan terlebih dahulu."), true;
         new vid = GetPlayerVehicleID(playerid);
-        new panels, doors, lights, tires;
+        new VEHICLE_PANEL_STATUS:panels, VEHICLE_DOOR_STATUS:doors, VEHICLE_LIGHT_STATUS:lights, VEHICLE_TYRE_STATUS:tires;
         GetVehicleDamageStatus(vid, panels, doors, lights, tires);
-        UpdateVehicleDamageStatus(vid, panels, doors, lights, 0);
+        UpdateVehicleDamageStatus(vid, panels, doors, lights, VEHICLE_TYRE_STATUS:0);
         SendClientMessage(playerid, 0x22C55EFF, "[BENGKEL] Semua ban kempes berhasil ditambal!");
         return true;
     }

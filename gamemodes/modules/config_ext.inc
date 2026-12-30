@@ -144,7 +144,6 @@ new bool:pHasIllegalItem[MAX_PLAYERS]; // tracked via inventory / blackmarket
 // Anti-cheat & CEF rate limiting
 new pCefRateCount[MAX_PLAYERS];
 new pCefRateSec[MAX_PLAYERS];
-new pLastMoneySnap[MAX_PLAYERS];
 new Float:pLastAcX[MAX_PLAYERS];
 new Float:pLastAcY[MAX_PLAYERS];
 new Float:pLastAcZ[MAX_PLAYERS];

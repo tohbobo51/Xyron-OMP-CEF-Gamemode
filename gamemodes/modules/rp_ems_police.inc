@@ -328,7 +328,7 @@ stock bool:HandleEmsPoliceCrimeCommands(playerid, const cmd[], const params[])
         ResetPlayerMoney(playerid);
         GivePlayerMoney(playerid, PlayerData[playerid][pMoney]);
         pHasIllegalItem[playerid] = true;
-        GivePlayerWeapon(playerid, 24, 35); // Desert Eagle
+        GivePlayerWeapon(playerid, WEAPON:24, 35); // Desert Eagle
         LogTransaction(playerid, "blackmarket", "cash", -cost, PlayerData[playerid][pMoney], "Paket ilegal pasar gelap");
         SendClientMessage(playerid, 0xA855F7FF, "[PASAR GELAP] Paket ilegal diterima! Hati-hati razia & penyitaan polisi (/confiscate).");
         return true;
