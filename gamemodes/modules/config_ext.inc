@@ -202,7 +202,7 @@ enum eBankTellerSpot {
     Float:btY,
     Float:btZ
 };
-static const gBankTellerSpots[][eBankTellerSpot] = {
+stock const gBankTellerSpots[][eBankTellerSpot] = {
     {"Teller Bank Asia Afrika Pusat", 1461.2, -1012.0, 26.8},
     {"Cabang BAA Pershing Square",    1485.0, -1740.0, 15.4}
 };

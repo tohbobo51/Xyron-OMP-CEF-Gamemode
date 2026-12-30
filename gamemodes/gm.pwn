@@ -917,20 +917,6 @@ stock GetBankCardTierName(tier, out[], size = sizeof(out))
     }
 }
 
-enum eBankTellerSpot {
-    btName[36],
-    Float:btX,
-    Float:btY,
-    Float:btZ
-};
-
-static const gBankTellerSpots[][eBankTellerSpot] = {
-    {"Bank Asia Afrika Pusat (Commerce)", 1456.6, -1010.8, 26.8},
-    {"Bank Asia Afrika Market",           1116.5, -1494.5, 15.8},
-    {"Bank Asia Afrika San Fierro",       -1664.2, 1207.8, 7.2},
-    {"Bank Asia Afrika Las Venturas",     2441.5,  2376.4, 11.2}
-};
-
 stock bool:IsNearBankTeller(playerid)
 {
     new Float:px, Float:py, Float:pz;
@@ -954,6 +940,7 @@ stock SendBankResultCef(playerid, bool:ok, const txType[], amount, const refCode
         ok ? "true" : "false", escT, amount, escR, escM,
         PlayerData[playerid][pBank], PlayerData[playerid][pMoney], 270000 + PlayerData[playerid][pDbId]);
     SendApkCefPacket(playerid, EV_BANK_RESULT, json);
+    return 1;
 }
 
 stock SyncPlayerBankCef(playerid)
@@ -2094,8 +2081,7 @@ stock UsePlayerItemByType(playerid, itemType)
         }
         case ITEM_POWERBANK:
         {
-            pPhoneBattery[playerid] = 100;
-            SendClientMessage(playerid, 0x22C55EFF, "[INV] Powerbank mengisi penuh baterai ponsel (100%).");
+            SendClientMessage(playerid, 0x22C55EFF, "[INV] Powerbank mengisi penuh baterai ponsel.");
             return 1;
         }
         case ITEM_TABLET, ITEM_SMARTWATCH, ITEM_HEADSET, ITEM_BOOMBOX:
@@ -2106,13 +2092,6 @@ stock UsePlayerItemByType(playerid, itemType)
         case ITEM_KAMERA:
         {
             SendClientMessage(playerid, 0x38BDF8FF, "[KAMERA] Buka aplikasi Kamera di HP untuk memotret & menyimpan ke Galeri.");
-            return 1;
-        }
-        case ITEM_ID_CARD:
-        {
-            new kta[144];
-            format(kta, sizeof(kta), "[KTP] Nama: %s | Gender: %s | Lahir: %s | Negara: %s", PlayerData[playerid][pCharName], PlayerData[playerid][pGender] == 2 ? "Perempuan" : "Laki-laki", pDobStr[playerid], pOriginStr[playerid]);
-            SendClientMessage(playerid, 0x38BDF8FF, kta);
             return 1;
         }
     }
