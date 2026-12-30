@@ -1327,7 +1327,7 @@ stock SaveAccount(playerid)
 
     if (IsPlayerConnected(playerid))
     {
-        new pstate = GetPlayerState(playerid);
+        new PLAYER_STATE:pstate = GetPlayerState(playerid);
         if (pstate == PLAYER_STATE_ONFOOT || pstate == PLAYER_STATE_DRIVER || pstate == PLAYER_STATE_PASSENGER)
         {
             GetPlayerPos(playerid, PlayerData[playerid][pPosX], PlayerData[playerid][pPosY], PlayerData[playerid][pPosZ]);
@@ -2007,7 +2007,7 @@ stock SyncPlayerDataCef(playerid)
     new bool:wifi = IsPlayerOnValidWifi(playerid);
     new usedTotal = PlayerData[playerid][pDataUsedWA] + PlayerData[playerid][pDataUsedX] + PlayerData[playerid][pDataUsedYT] + PlayerData[playerid][pDataUsedGojek] + PlayerData[playerid][pDataUsedBank] + PlayerData[playerid][pDataUsedGps] + PlayerData[playerid][pDataUsedCall] + PlayerData[playerid][pDataUsedVC];
     new json[360];
-    format(json, sizeof(json), "{"dataKb":%d,"maxKb":%d,"wifi":%s,"wifiToggle":%s,"wifiReqProp":%s,"usedToday":%d,"usage":{"wa":%d,"x":%d,"yt":%d,"gojek":%d,"bank":%d,"gps":%d,"call":%d,"vc":%d}}",
+    format(json, sizeof(json), "{\"dataKb\":%d,\"maxKb\":%d,\"wifi\":%s,\"wifiToggle\":%s,\"wifiReqProp\":%s,\"usedToday\":%d,\"usage\":{\"wa\":%d,\"x\":%d,\"yt\":%d,\"gojek\":%d,\"bank\":%d,\"gps\":%d,\"call\":%d,\"vc\":%d}}",
            PlayerData[playerid][pDataKB], PlayerData[playerid][pDataMaxKB], wifi ? "true" : "false",
            PlayerData[playerid][pWifiEnabled] ? "true" : "false", WIFI_REQUIRE_PROPERTY ? "true" : "false",
            usedTotal, PlayerData[playerid][pDataUsedWA], PlayerData[playerid][pDataUsedX],
@@ -2029,7 +2029,7 @@ stock bool:UseData(playerid, kb, const app[])
     if (PlayerData[playerid][pDataKB] < kb)
     {
         new json[160];
-        format(json, sizeof(json), "{"app":"%s","neededKb":%d,"dataKb":%d,"reason":"kuota_habis"}", app, kb, PlayerData[playerid][pDataKB]);
+        format(json, sizeof(json), "{\"app\":\"%s\",\"neededKb\":%d,\"dataKb\":%d,\"reason\":\"kuota_habis\"}", app, kb, PlayerData[playerid][pDataKB]);
         SendApkCefPacket(playerid, EV_DATA_DENIED, json);
         SendClientMessage(playerid, 0xEF4444FF, "[KUOTA] Kuota habis! Beli paket data di Tech Zone atau aktifkan WiFi.");
         return false;
@@ -2066,7 +2066,7 @@ stock SyncPlayerFactionCef(playerid)
     new f = PlayerData[playerid][pFaction];
     if (f < 0 || f >= sizeof(gFactionNames)) f = 0;
     new json[220];
-    format(json, sizeof(json), "{"faction":%d,"factionName":"%s","rank":%d,"duty":%s,"salary":%d,"admin":%d}",
+    format(json, sizeof(json), "{\"faction\":%d,\"factionName\":\"%s\",\"rank\":%d,\"duty\":%s,\"salary\":%d,\"admin\":%d}",
            f, gFactionNames[f], PlayerData[playerid][pFactionRank],
            PlayerData[playerid][pFactionDuty] ? "true" : "false", gFactionSalaries[f], PlayerData[playerid][pAdminLevel]);
     SendApkCefPacket(playerid, EV_FACTION_SYNC, json);
@@ -2170,13 +2170,13 @@ public ProcessActiveCalls()
             PlayerData[i][pCallTarget] = INVALID_PLAYER_ID;
             PlayerData[i][pCallIsVideo] = false;
             PlayerData[i][pActiveCallSec] = 0;
-            SendApkCefPacket(i, EV_CALL_ACTION, "{"action":"ended","reason":"kuota_habis"}");
+            SendApkCefPacket(i, EV_CALL_ACTION, "{\"action\":\"ended\",\"reason\":\"kuota_habis\"}");
             if (peer >= 0 && peer < MAX_PLAYERS && IsPlayerConnected(peer))
             {
                 PlayerData[peer][pCallTarget] = INVALID_PLAYER_ID;
                 PlayerData[peer][pCallIsVideo] = false;
                 PlayerData[peer][pActiveCallSec] = 0;
-                SendApkCefPacket(peer, EV_CALL_ACTION, "{"action":"ended","reason":"peer_kuota_habis"}");
+                SendApkCefPacket(peer, EV_CALL_ACTION, "{\"action\":\"ended\",\"reason\":\"peer_kuota_habis\"}");
                 SendClientMessage(peer, 0xF59E0BFF, "[TELEPON] Panggilan terputus (kuota lawan bicara habis).");
             }
         }
@@ -2256,7 +2256,7 @@ public OnPlayerKeyStateChange(playerid, KEY:newkeys, KEY:oldkeys)
             if (!UseData(playerid, gDataCost[COST_BANK_OPEN], "bank")) return 1;
             SyncPlayerBankCef(playerid);
             new json[96];
-            format(json, sizeof(json), "{"atmId":%d,"bank":%d,"cash":%d}", atmId, PlayerData[playerid][pBank], PlayerData[playerid][pMoney]);
+            format(json, sizeof(json), "{\"atmId\":%d,\"bank\":%d,\"cash\":%d}", atmId, PlayerData[playerid][pBank], PlayerData[playerid][pMoney]);
             SendApkCefPacket(playerid, EV_ATM_OPEN, json);
             SendOpenUi(playerid, "bank");
             return 1;
@@ -3072,7 +3072,7 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                             PlayerData[peer][pCallTarget] = INVALID_PLAYER_ID;
                             PlayerData[peer][pCallIsVideo] = false;
                             PlayerData[peer][pActiveCallSec] = 0;
-                            SendApkCefPacket(peer, EV_CALL_ACTION, "{"action":"ended"}");
+                            SendApkCefPacket(peer, EV_CALL_ACTION, "{\"action\":\"ended\"}");
                         }
                     }
                     else if (!strcmp(act, "start", true) || !strcmp(act, "video", true))
