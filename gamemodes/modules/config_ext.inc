@@ -9,6 +9,8 @@
 #define EV_WORLD_SYNC           40
 #define EV_GROUP_CHAT           41
 #define EV_ROB_SYNC             42
+#define EV_ADMIN_TPW            43
+#define EV_BANK_RESULT          44
 
 #define STAFF_PLAYER            0
 #define STAFF_HELPER            1
@@ -22,7 +24,7 @@
 #define DOWNED_RESPAWN_SEC      90
 #define HOSPITAL_BILL_AMOUNT    15000
 #define CEF_RATE_MAX_PER_SEC    12
-#define SCHEMA_VERSION_TARGET   6
+#define SCHEMA_VERSION_TARGET   7
 
 #define MAX_PLAYER_VEHICLES     50
 #define MAX_GROUP_MSGS          20
@@ -182,6 +184,28 @@ new bool:gGrpMsgVoice[MAX_GROUP_MSGS];
 new gWorldTimer = -1;
 new gAcTimer = -1;
 new gBackupTimer = -1;
+
+
+// Bank Asia Afrika — Kartu Debit, PIN & Limit Harian
+new bool:pHasBankCard[MAX_PLAYERS];
+new pBankPin[MAX_PLAYERS][16];
+new pBankCardTier[MAX_PLAYERS];
+new pBankCardNum[MAX_PLAYERS][24];
+new pBankDailyUsed[MAX_PLAYERS];
+new pBankDailyDay[MAX_PLAYERS];
+new bool:pAtmPinOk[MAX_PLAYERS];
+new bool:pBankTellerSession[MAX_PLAYERS];
+
+enum eBankTellerSpot {
+    btName[40],
+    Float:btX,
+    Float:btY,
+    Float:btZ
+};
+static const gBankTellerSpots[][eBankTellerSpot] = {
+    {"Teller Bank Asia Afrika Pusat", 1461.2, -1012.0, 26.8},
+    {"Cabang BAA Pershing Square",    1485.0, -1740.0, 15.4}
+};
 
 // Forward declarations for modular callbacks
 forward OnBanCheck(playerid);

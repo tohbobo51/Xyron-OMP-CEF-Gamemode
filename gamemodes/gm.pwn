@@ -685,7 +685,7 @@ stock SyncPlayerHud(playerid)
     GetPlayerArmour(playerid, armour);
     format(
         json, sizeof(json),
-        "{\"money\":%d,\"bank\":%d,\"health\":%d,\"armour\":%d,\"hunger\":%d,\"thirst\":%d,\"sleep\":%d,\"stress\":%d,\"phone\":\"%s\",\"weapon\":%d}",
+        "{\"money\":%d,\"bank\":%d,\"health\":%d,\"armour\":%d,\"hunger\":%d,\"thirst\":%d,\"sleep\":%d,\"stress\":%d,\"phone\":\"%s\",\"weapon\":%d,\"admin\":%d}",
         PlayerData[playerid][pMoney],
         PlayerData[playerid][pBank],
         floatround(hp),
@@ -695,7 +695,8 @@ stock SyncPlayerHud(playerid)
         PlayerData[playerid][pSleep],
         PlayerData[playerid][pStress],
         PlayerData[playerid][pPhoneNumber],
-        GetPlayerWeapon(playerid)
+        GetPlayerWeapon(playerid),
+        PlayerData[playerid][pAdminLevel]
     );
     SendApkCefPacket(playerid, EV_HUD_SYNC, json);
 
@@ -894,12 +895,85 @@ stock SyncPlayerPhoneCef(playerid)
     SendApkCefPacket(playerid, EV_PHONE_SYNC, json);
 }
 
+stock GetBankCardDailyLimit(tier)
+{
+    switch (tier)
+    {
+        case 1: return 5000000;   // Classic Silver
+        case 2: return 15000000;  // Gold Platinum
+        case 3: return 30000000;  // Prioritas Emerald
+    }
+    return 0;
+}
+
+stock GetBankCardTierName(tier, out[], size = sizeof(out))
+{
+    switch (tier)
+    {
+        case 1: format(out, size, "Classic Silver");
+        case 2: format(out, size, "Gold Platinum");
+        case 3: format(out, size, "Prioritas Emerald");
+        default: format(out, size, "-");
+    }
+}
+
+stock bool:IsNearBankTeller(playerid)
+{
+    new Float:px, Float:py, Float:pz;
+    GetPlayerPos(playerid, px, py, pz);
+    for (new i = 0; i < sizeof(gBankTellerSpots); i++)
+    {
+        if (VectorSize(px - gBankTellerSpots[i][btX], py - gBankTellerSpots[i][btY], pz - gBankTellerSpots[i][btZ]) <= 4.0)
+            return true;
+    }
+    return false;
+}
+
+stock SendBankResultCef(playerid, bool:ok, const txType[], amount, const refCode[], const msg[])
+{
+    new escT[32], escR[32], escM[140], json[420];
+    EscapeJsonSafe(txType, escT, sizeof(escT));
+    EscapeJsonSafe(refCode, escR, sizeof(escR));
+    EscapeJsonSafe(msg, escM, sizeof(escM));
+    format(json, sizeof(json),
+        "{\"ok\":%s,\"type\":\"%s\",\"amount\":%d,\"ref\":\"%s\",\"msg\":\"%s\",\"bank\":%d,\"cash\":%d,\"accNum\":%d}",
+        ok ? "true" : "false", escT, amount, escR, escM,
+        PlayerData[playerid][pBank], PlayerData[playerid][pMoney], 270000 + PlayerData[playerid][pDbId]);
+    SendApkCefPacket(playerid, EV_BANK_RESULT, json);
+}
+
 stock SyncPlayerBankCef(playerid)
 {
     if (!IsPlayerConnected(playerid)) return;
-    new json[1024], entry[112], esc[64];
-    format(json, sizeof(json), "{\"cash\":%d,\"bank\":%d,\"history\":[",
-           PlayerData[playerid][pMoney], PlayerData[playerid][pBank]);
+    new today = gettime() / 86400;
+    if (pBankDailyDay[playerid] != today)
+    {
+        pBankDailyDay[playerid] = today;
+        pBankDailyUsed[playerid] = 0;
+    }
+    new ic[32], ucp[24], tierName[28], escIc[48], escUcp[36], escCard[32], escTier[36];
+    if (strlen(pIcName[playerid]) > 0) format(ic, sizeof(ic), "%s", pIcName[playerid]);
+    else GetPlayerName(playerid, ic, sizeof(ic));
+    if (strlen(pUcpName[playerid]) > 0) format(ucp, sizeof(ucp), "%s", pUcpName[playerid]);
+    else GetPlayerName(playerid, ucp, sizeof(ucp));
+    GetBankCardTierName(pBankCardTier[playerid], tierName, sizeof(tierName));
+    EscapeJsonSafe(ic, escIc, sizeof(escIc));
+    EscapeJsonSafe(ucp, escUcp, sizeof(escUcp));
+    EscapeJsonSafe(pBankCardNum[playerid], escCard, sizeof(escCard));
+    EscapeJsonSafe(tierName, escTier, sizeof(escTier));
+
+    new json[1600], entry[112], esc[64];
+    format(json, sizeof(json),
+        "{\"cash\":%d,\"bank\":%d,\"icName\":\"%s\",\"ucp\":\"%s\",\"accNum\":%d,\"hasCard\":%s,\"cardTier\":%d,\"cardName\":\"%s\",\"cardNum\":\"%s\",\"pinSet\":%s,\"dailyLimit\":%d,\"dailyUsed\":%d,\"hpDailyLimit\":2500000,\"tellerMode\":%s,\"pinVerified\":%s,\"wibTs\":%d,\"history\":[",
+        PlayerData[playerid][pMoney], PlayerData[playerid][pBank],
+        escIc, escUcp, 270000 + PlayerData[playerid][pDbId],
+        pHasBankCard[playerid] ? "true" : "false",
+        pBankCardTier[playerid], escTier, escCard,
+        (strlen(pBankPin[playerid]) == 6) ? "true" : "false",
+        GetBankCardDailyLimit(pBankCardTier[playerid]), pBankDailyUsed[playerid],
+        pBankTellerSession[playerid] ? "true" : "false",
+        pAtmPinOk[playerid] ? "true" : "false",
+        GetWibTimestamp());
     for (new i = 0; i < pBankHistCount[playerid]; i++)
     {
         if (i > 0) strcat(json, ",");
@@ -1470,24 +1544,19 @@ public OnAccountCheck(playerid)
     new name[MAX_PLAYER_NAME], msg[256];
     GetPlayerName(playerid, name, sizeof(name));
 
+    #pragma unused msg
     if (cache_num_rows() > 0)
     {
         PlayerData[playerid][pRegistered] = true;
         cache_get_value_name_int(0, "id", PlayerData[playerid][pDbId]);
         cache_get_value_name(0, "password", PlayerData[playerid][pPassHash], 65);
         cache_get_value_name(0, "salt", PlayerData[playerid][pSalt], 17);
-        format(msg, sizeof(msg),
-            "{FFFFFF}Halo {FBBF24}%s{FFFFFF}!\nAkunmu terdaftar di MySQL. Masukkan password untuk masuk:", name);
         SendAuthCefOpen(playerid, true, name, "");
-        ShowPlayerDialog(playerid, DLG_LOGIN, DIALOG_STYLE_PASSWORD, "Login — Xyron RP", msg, "Masuk", "Keluar");
     }
     else
     {
         PlayerData[playerid][pRegistered] = false;
-        format(msg, sizeof(msg),
-            "{FFFFFF}Halo {FBBF24}%s{FFFFFF}!\nBuat password baru (min. 4 karakter) untuk mendaftar:", name);
         SendAuthCefOpen(playerid, false, name, "");
-        ShowPlayerDialog(playerid, DLG_REGISTER, DIALOG_STYLE_PASSWORD, "Daftar — Xyron RP", msg, "Daftar", "Keluar");
     }
     return 1;
 }
@@ -1519,14 +1588,7 @@ public OnAccountCreated(playerid)
     mysql_tquery(gDB, q);
 
     SaveAccount(playerid);
-    cache_get_value_name(0, "ucp_name", pUcpName[playerid], 24);
-    cache_get_value_name(0, "ic_name", pIcName[playerid], 32);
-    cache_get_value_name(0, "dob", pDob[playerid], 16);
-    cache_get_value_name(0, "birthplace", pBirthplace[playerid], 32);
-    cache_get_value_name_int(0, "gender", pGender[playerid]);
-    new tmpSim; cache_get_value_name_int(0, "has_sim", tmpSim); pHasSim[playerid] = (tmpSim != 0);
-    cache_get_value_name_int(0, "sim_expire_ts", pSimExpireTs[playerid]);
-    cache_get_value_name_int(0, "jail_sec", pJailSec[playerid]);
+    SaveExtendedAccountFields(playerid);
     mysql_format(gDB, q, sizeof(q), "SELECT `id`,`model`,`color1`,`color2`,`fuel`,`insured`,`pos_x`,`pos_y`,`pos_z`,`pos_a` FROM `player_vehicles` WHERE `account_id`=%d LIMIT 1", PlayerData[playerid][pDbId]);
     mysql_tquery(gDB, q, "OnOwnedVehLoaded", "i", playerid);
     FinishPlayerSpawn(playerid);
@@ -1568,6 +1630,20 @@ public OnAccountLoaded(playerid)
     cache_get_value_name_int(0, "has_kta", tmpBool);  PlayerData[playerid][pHasKTA] = (tmpBool != 0);
     cache_get_value_name_int(0, "has_bpjs", tmpBool); PlayerData[playerid][pHasBPJS] = (tmpBool != 0);
     cache_get_value_name_int(0, "has_sks", tmpBool);  PlayerData[playerid][pHasSKS] = (tmpBool != 0);
+    cache_get_value_name(0, "ucp_name", pUcpName[playerid], 24);
+    cache_get_value_name(0, "ic_name", pIcName[playerid], 32);
+    cache_get_value_name(0, "dob", pDob[playerid], 16);
+    cache_get_value_name(0, "birthplace", pBirthplace[playerid], 32);
+    cache_get_value_name_int(0, "gender", pGender[playerid]);
+    cache_get_value_name_int(0, "has_sim", tmpBool); pHasSim[playerid] = (tmpBool != 0);
+    cache_get_value_name_int(0, "sim_expire_ts", pSimExpireTs[playerid]);
+    cache_get_value_name_int(0, "jail_sec", pJailSec[playerid]);
+    cache_get_value_name_int(0, "has_bank_card", tmpBool); pHasBankCard[playerid] = (tmpBool != 0);
+    cache_get_value_name(0, "bank_pin", pBankPin[playerid], 16);
+    cache_get_value_name_int(0, "bank_card_tier", pBankCardTier[playerid]);
+    cache_get_value_name(0, "bank_card_num", pBankCardNum[playerid], 24);
+    cache_get_value_name_int(0, "bank_daily_used", pBankDailyUsed[playerid]);
+    cache_get_value_name_int(0, "bank_daily_day", pBankDailyDay[playerid]);
 
     PlayerData[playerid][pLoggedIn] = true;
 
@@ -1822,9 +1898,18 @@ stock ToggleVehicleParam(playerid, paramType)
             lights = (lights == VEHICLE_PARAMS_ON) ? VEHICLE_PARAMS_OFF : VEHICLE_PARAMS_ON;
             format(msg, sizeof(msg), "[KENDARAAN] Lampu %s.", (lights == VEHICLE_PARAMS_ON) ? "{22C55E}dinyalakan" : "{EF4444}dimatikan");
         }
-        case 2: // doors / lock
+        case 2: // doors / lock (CopyGM LockVehicle + ownership/key check + sound)
         {
+            if (gVehOwnerDbId[vid] > 0 && gVehOwnerDbId[vid] != PlayerData[playerid][pDbId]
+                && PlayerData[playerid][pPersonalVeh] != vid && pOwnedVehHandle[playerid] != vid
+                && !PlayerData[playerid][pAdminDuty])
+            {
+                SendClientMessage(playerid, 0xEF4444FF, "[KENDARAAN] Kendaraan ini bukan milikmu!");
+                return;
+            }
             doors = (doors == VEHICLE_PARAMS_ON) ? VEHICLE_PARAMS_OFF : VEHICLE_PARAMS_ON;
+            PlayerPlaySound(playerid, 1147, 0.0, 0.0, 0.0);
+            GameTextForPlayer(playerid, (doors == VEHICLE_PARAMS_ON) ? "~w~Kendaraan ~r~Terkunci" : "~w~Kendaraan ~g~Terbuka", 2500, 4);
             format(msg, sizeof(msg), "[KENDARAAN] Kunci kendaraan %s.", (doors == VEHICLE_PARAMS_ON) ? "{EF4444}terkunci" : "{22C55E}terbuka");
         }
         case 3: // hood / bonnet
@@ -1982,6 +2067,40 @@ stock UsePlayerItemByType(playerid, itemType)
             SyncPlayerInventoryCef(playerid);
             return 1;
         }
+    
+        case ITEM_KOREK:
+        {
+            SendClientMessage(playerid, 0xF59E0BFF, "[INV] Korek Api Zippo dinyalakan.");
+            return 1;
+        }
+        case ITEM_SENTER:
+        {
+            SendClientMessage(playerid, 0xFACC15FF, "[INV] Senter LED dinyalakan untuk menerangi area.");
+            return 1;
+        }
+        case ITEM_POWERBANK:
+        {
+            pPhoneBattery[playerid] = 100;
+            SendClientMessage(playerid, 0x22C55EFF, "[INV] Powerbank mengisi penuh baterai ponsel (100%).");
+            return 1;
+        }
+        case ITEM_TABLET, ITEM_SMARTWATCH, ITEM_HEADSET, ITEM_BOOMBOX:
+        {
+            SendClientMessage(playerid, 0x38BDF8FF, "[INV] Perangkat elektronik aktif & siap dipakai.");
+            return 1;
+        }
+        case ITEM_KAMERA:
+        {
+            SendClientMessage(playerid, 0x38BDF8FF, "[KAMERA] Buka aplikasi Kamera di HP untuk memotret & menyimpan ke Galeri.");
+            return 1;
+        }
+        case ITEM_ID_CARD:
+        {
+            new kta[144];
+            format(kta, sizeof(kta), "[KTP] Nama: %s | Gender: %s | Lahir: %s | Negara: %s", PlayerData[playerid][pCharName], PlayerData[playerid][pGender] == 2 ? "Perempuan" : "Laki-laki", pDobStr[playerid], pOriginStr[playerid]);
+            SendClientMessage(playerid, 0x38BDF8FF, kta);
+            return 1;
+        }
     }
     return 0;
 }
@@ -2119,13 +2238,13 @@ stock CreateAtmEntity(slot, Float:x, Float:y, Float:z, Float:rz)
     gAtms[slot][atmZ] = z;
     gAtms[slot][atmRZ] = rz;
     gAtms[slot][atmObjId] = CreateObject(2942, x, y, z - 0.35, 0.0, 0.0, rz);
-    gAtms[slot][atmLabel] = Create3DTextLabel("{38BDF8}[ATM BANK XYRON]\n{FFFFFF}Tekan {FACC15}Y{FFFFFF} / ketik /atm", 0xFFFFFFFF, x, y, z + 0.75, 10.0, 0, false);
+    gAtms[slot][atmLabel] = Create3DTextLabel("{38BDF8}[ATM BANK ASIA AFRIKA]\n{FFFFFF}Tekan {FACC15}Y{FFFFFF} untuk Transaksi ATM", 0xFFFFFFFF, x, y, z + 0.75, 10.0, 0, false);
 }
 
 stock SeedDefaultAtms()
 {
     static const Float:defAtms[][4] = {
-        {1456.8, -1012.2, 26.8, 180.0},
+        {1452.0, -1012.2, 26.8, 180.0},
         {1638.0, -2238.5, 13.5, 0.0},
         {1928.1, -1772.0, 13.5, 90.0},
         {1176.2, -1320.2, 14.1, 270.0},
@@ -2271,16 +2390,27 @@ public OnPlayerKeyStateChange(playerid, KEY:newkeys, KEY:oldkeys)
                 return 1;
             }
         }
-        // 2. Cek Dynamic ATM -> buka UI Bank
+        // 2. Cek Teller Bank Asia Afrika
+        if (IsNearBankTeller(playerid))
+        {
+            pBankTellerSession[playerid] = true;
+            pAtmPinOk[playerid] = false;
+            SyncPlayerBankCef(playerid);
+            SendOpenUi(playerid, "bank_teller");
+            return 1;
+        }
+        // 3. Cek Dynamic ATM -> buka UI ATM Bank Asia Afrika
         new atmId = FindNearestAtm(playerid, 3.5);
         if (atmId != -1)
         {
-            if (!UseData(playerid, gDataCost[COST_BANK_OPEN], "bank")) return 1;
+            pBankTellerSession[playerid] = false;
+            pAtmPinOk[playerid] = false;
             SyncPlayerBankCef(playerid);
             new json[96];
-            format(json, sizeof(json), "{\"atmId\":%d,\"bank\":%d,\"cash\":%d}", atmId, PlayerData[playerid][pBank], PlayerData[playerid][pMoney]);
+            format(json, sizeof(json), "{\"atmId\":%d,\"bank\":%d,\"cash\":%d,\"hasCard\":%s}",
+                atmId, PlayerData[playerid][pBank], PlayerData[playerid][pMoney], pHasBankCard[playerid] ? "true" : "false");
             SendApkCefPacket(playerid, EV_ATM_OPEN, json);
-            SendOpenUi(playerid, "bank");
+            SendOpenUi(playerid, "bank_atm");
             return 1;
         }
         // 3. Cek Faction Duty & Interior/Exterior entrance
@@ -2358,9 +2488,9 @@ public OnGameModeInit()
         CreatePickup(mdl, 1, gShopLocations[si][shX], gShopLocations[si][shY], gShopLocations[si][shZ], 0);
         new slbl[96];
         if (gShopLocations[si][shElec])
-            format(slbl, sizeof(slbl), "{38BDF8}[TOKO ELEKTRONIK]\n{FFFFFF}%s\n{AAAAAA}Tekan Y / /elektronik", gShopLocations[si][shName]);
+            format(slbl, sizeof(slbl), "{38BDF8}[TOKO ELEKTRONIK]\n{FFFFFF}%s\n{AAAAAA}Tekan Y untuk Belanja", gShopLocations[si][shName]);
         else
-            format(slbl, sizeof(slbl), "{22C55E}[TOKO 24/7]\n{FFFFFF}%s\n{AAAAAA}Tekan Y / /toko", gShopLocations[si][shName]);
+            format(slbl, sizeof(slbl), "{22C55E}[TOKO 24/7]\n{FFFFFF}%s\n{AAAAAA}Tekan Y untuk Belanja", gShopLocations[si][shName]);
         Create3DTextLabel(slbl, 0xFFFFFFFF, gShopLocations[si][shX], gShopLocations[si][shY], gShopLocations[si][shZ] + 0.65, 18.0, 0, false);
     }
 
@@ -2382,6 +2512,13 @@ public OnGameModeInit()
 
     LoadTokoGadgetMapping();
     LoadCopyGmMappings();
+    for (new bt = 0; bt < sizeof(gBankTellerSpots); bt++)
+    {
+        CreatePickup(1274, 1, gBankTellerSpots[bt][btX], gBankTellerSpots[bt][btY], gBankTellerSpots[bt][btZ], 0);
+        new btlbl[128];
+        format(btlbl, sizeof(btlbl), "{2563EB}[TELLER BANK ASIA AFRIKA]\n{FFFFFF}%s\n{FACC15}Tekan Y untuk Layanan Teller & Kartu Debit", gBankTellerSpots[bt][btName]);
+        Create3DTextLabel(btlbl, 0xFFFFFFFF, gBankTellerSpots[bt][btX], gBankTellerSpots[bt][btY], gBankTellerSpots[bt][btZ] + 0.75, 18.0, 0, false);
+    }
     for (new f = 0; f < sizeof(gFactionSpots); f++)
     {
         CreatePickup(1275, 1, gFactionSpots[f][fdX], gFactionSpots[f][fdY], gFactionSpots[f][fdZ], 0);
@@ -2476,6 +2613,9 @@ public OnPlayerConnect(playerid)
     pHasSim[playerid] = false; pSimExpireTs[playerid] = 0; pHasIllegalItem[playerid] = false;
     pRobSpotIdx[playerid] = -1; pRobSecLeft[playerid] = 0;
     pOwnedVehHandle[playerid] = INVALID_VEHICLE_ID; pOwnedVehDbId[playerid] = 0; pOwnedVehModel[playerid] = 0;
+    pHasBankCard[playerid] = false; pBankPin[playerid][0] = EOS; pBankCardTier[playerid] = 0;
+    pBankCardNum[playerid][0] = EOS; pBankDailyUsed[playerid] = 0; pBankDailyDay[playerid] = 0;
+    pAtmPinOk[playerid] = false; pBankTellerSession[playerid] = false;
     pCefRateCount[playerid] = 0; pCefRateSec[playerid] = 0; pAcWarnCount[playerid] = 0; pLastAcTick[playerid] = 0;
 
     new name[MAX_PLAYER_NAME], q[160];
@@ -2546,6 +2686,8 @@ public OnPlayerDisconnect(playerid, reason)
     pTaxiDuty[playerid] = false;
     pTaxiDriver[playerid] = -1;
     pTaxiTargetPassenger[playerid] = -1;
+    pBankTellerSession[playerid] = false;
+    pAtmPinOk[playerid] = false;
     if (PlayerData[playerid][pPersonalVeh] != INVALID_VEHICLE_ID)
     {
         DestroyVehicle(PlayerData[playerid][pPersonalVeh]);
@@ -2554,8 +2696,24 @@ public OnPlayerDisconnect(playerid, reason)
     return 1;
 }
 
+public OnPlayerRequestSpawn(playerid)
+{
+    if (!PlayerData[playerid][pLoggedIn])
+    {
+        SendClientMessage(playerid, 0xF59E0BFF, "[AKUN] Selesaikan login / pembuatan karakter UCP terlebih dahulu!");
+        return 0;
+    }
+    return 1;
+}
+
 public OnPlayerSpawn(playerid)
 {
+    if (!PlayerData[playerid][pLoggedIn])
+    {
+        TogglePlayerSpectating(playerid, true);
+        SetLoginCamera(playerid);
+        return 1;
+    }
     SetPlayerInterior(playerid, 0);
     SetPlayerVirtualWorld(playerid, 0);
     if (GetPlayerSkin(playerid) != PlayerData[playerid][pSkin])
@@ -2664,72 +2822,238 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                         SendClientMessage(playerid, 0xFACC15FF, msg);
                     }
                 }
-                case EV_BANK_DATA: { if (UseData(playerid, gDataCost[COST_BANK_OPEN], "bank")) SyncPlayerBankCef(playerid); }
+                case EV_BANK_DATA:
+                {
+                    if (pBankTellerSession[playerid] || FindNearestAtm(playerid, 4.5) != -1)
+                        SyncPlayerBankCef(playerid);
+                    else if (UseData(playerid, gDataCost[COST_BANK_OPEN], "bank"))
+                        SyncPlayerBankCef(playerid);
+                }
+                case EV_ADMIN_TPW:
+                {
+                    if (PlayerData[playerid][pAdminLevel] < STAFF_ADMIN)
+                    {
+                        SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Teleport ke Waypoint khusus Admin!");
+                        return 1;
+                    }
+                    new Node:node, Float:tx = 0.0, Float:ty = 0.0, Float:tz = 15.0;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetFloat(node, "x", tx);
+                        JSON_GetFloat(node, "y", ty);
+                        JSON_GetFloat(node, "z", tz);
+                        JSON_Cleanup(node);
+                    }
+                    if (tx != 0.0 || ty != 0.0)
+                    {
+                        SetPlayerInterior(playerid, 0);
+                        SetPlayerVirtualWorld(playerid, 0);
+                        if (GetPlayerState(playerid) == PLAYER_STATE_DRIVER)
+                        {
+                            new vid = GetPlayerVehicleID(playerid);
+                            SetVehiclePos(vid, tx, ty, tz + 1.5);
+                        }
+                        else
+                        {
+                            SetPlayerPosFindZ(playerid, tx, ty, tz);
+                        }
+                        new msg[96];
+                        format(msg, sizeof(msg), "[ADMIN] Teleport ke waypoint (%.1f, %.1f).", tx, ty);
+                        SendClientMessage(playerid, 0x38BDF8FF, msg);
+                    }
+                    return 1;
+                }
                 case EV_BANK_ACTION:
                 {
-                    new Node:node, act[16], amt = 0, target = INVALID_PLAYER_ID;
+                    new Node:node, act[20], amt = 0, target = INVALID_PLAYER_ID, pin[16], newPin[16], tier = 1, src[16];
+                    act[0] = EOS; pin[0] = EOS; newPin[0] = EOS; src[0] = EOS;
                     if (JSON_Parse(json, node) == 0)
                     {
                         JSON_GetString(node, "act", act, sizeof(act));
                         JSON_GetInt(node, "amt", amt);
                         JSON_GetInt(node, "to", target);
+                        JSON_GetString(node, "pin", pin, sizeof(pin));
+                        JSON_GetString(node, "newPin", newPin, sizeof(newPin));
+                        JSON_GetInt(node, "tier", tier);
+                        JSON_GetString(node, "source", src, sizeof(src));
                         JSON_Cleanup(node);
                     }
-                    if (!UseData(playerid, gDataCost[COST_BANK_ACTION], "bank")) return 1;
-                    if (amt <= 0)
+                    new today = gettime() / 86400;
+                    if (pBankDailyDay[playerid] != today) { pBankDailyDay[playerid] = today; pBankDailyUsed[playerid] = 0; }
+                    if (!strcmp(act, "close_session", true))
                     {
-                        SendClientMessage(playerid, 0xEF4444FF, "[BANK] Nominal harus lebih dari 0.");
+                        pBankTellerSession[playerid] = false;
+                        pAtmPinOk[playerid] = false;
+                        return 1;
+                    }
+                    if (!strcmp(src, "phone", true) && !UseData(playerid, gDataCost[COST_BANK_ACTION], "bank")) return 1;
+                    new refCode[24];
+                    format(refCode, sizeof(refCode), "BAA%07d", 1000000 + random(8999999));
+
+                    if (!strcmp(act, "create_card", true))
+                    {
+                        if (!pBankTellerSession[playerid])
+                            return SendBankResultCef(playerid, false, "Buat Kartu", 0, refCode, "Kunjungi Teller Bank Asia Afrika untuk membuat kartu!");
+                        if (strlen(pin) != 6)
+                            return SendBankResultCef(playerid, false, "Buat Kartu", 0, refCode, "PIN ATM wajib 6 digit angka!");
+                        if (tier < 1 || tier > 3) tier = 1;
+                        new fee = (tier == 1) ? 0 : ((tier == 2) ? 150000 : 300000);
+                        if (fee > 0 && PlayerData[playerid][pMoney] < fee && PlayerData[playerid][pBank] < fee)
+                            return SendBankResultCef(playerid, false, "Buat Kartu", fee, refCode, "Saldo/Tunai kurang untuk biaya penerbitan kartu.");
+                        if (fee > 0)
+                        {
+                            if (PlayerData[playerid][pBank] >= fee) PlayerData[playerid][pBank] -= fee;
+                            else GivePlayerCash(playerid, -fee);
+                        }
+                        pHasBankCard[playerid] = true;
+                        pBankCardTier[playerid] = tier;
+                        format(pBankPin[playerid], 16, "%s", pin);
+                        format(pBankCardNum[playerid], 24, "6032 1523 %04d %04d", 1000 + random(8999), 1000 + random(8999));
+                        SaveExtendedAccountFields(playerid);
+                        AddBankHistory(playerid, "Penerbitan Kartu Debit BAA", -fee);
+                        SyncPlayerHud(playerid);
+                        SendBankResultCef(playerid, true, "Kartu Terbit", fee, refCode, "Kartu Debit BAA aktif & siap dipakai di ATM dan Mobile Banking!");
+                    }
+                    else if (!strcmp(act, "verify_pin", true))
+                    {
+                        if (!pHasBankCard[playerid])
+                            return SendBankResultCef(playerid, false, "Verifikasi PIN", 0, refCode, "Kamu belum memiliki Kartu Debit BAA.");
+                        if (!strcmp(pin, pBankPin[playerid], false) && strlen(pin) == 6)
+                        {
+                            pAtmPinOk[playerid] = true;
+                            SendBankResultCef(playerid, true, "PIN Valid", 0, refCode, "PIN terverifikasi.");
+                        }
+                        else
+                        {
+                            SendBankResultCef(playerid, false, "PIN Salah", 0, refCode, "PIN 6 digit yang kamu masukkan salah!");
+                        }
+                    }
+                    else if (!strcmp(act, "reset_pin", true))
+                    {
+                        if (!pBankTellerSession[playerid] || !pHasBankCard[playerid])
+                            return SendBankResultCef(playerid, false, "Reset PIN", 0, refCode, "Hanya tersedia di Teller untuk pemilik kartu.");
+                        if (strlen(newPin) != 6)
+                            return SendBankResultCef(playerid, false, "Reset PIN", 0, refCode, "PIN baru wajib 6 digit angka!");
+                        format(pBankPin[playerid], 16, "%s", newPin);
+                        SaveExtendedAccountFields(playerid);
+                        SendBankResultCef(playerid, true, "Reset PIN", 0, refCode, "PIN ATM baru berhasil disimpan!");
+                    }
+                    else if (!strcmp(act, "replace_card", true))
+                    {
+                        if (!pBankTellerSession[playerid])
+                            return SendBankResultCef(playerid, false, "Upgrade Kartu", 0, refCode, "Kunjungi Teller Bank untuk ganti kartu.");
+                        if (tier < 1 || tier > 3) tier = 1;
+                        new fee = (tier == 1) ? 25000 : ((tier == 2) ? 150000 : 300000);
+                        if (PlayerData[playerid][pBank] < fee)
+                            return SendBankResultCef(playerid, false, "Upgrade Kartu", fee, refCode, "Saldo rekening tidak cukup untuk biaya kartu.");
+                        PlayerData[playerid][pBank] -= fee;
+                        pHasBankCard[playerid] = true;
+                        pBankCardTier[playerid] = tier;
+                        format(pBankCardNum[playerid], 24, "6032 1523 %04d %04d", 1000 + random(8999), 1000 + random(8999));
+                        SaveExtendedAccountFields(playerid);
+                        AddBankHistory(playerid, "Ganti/Upgrade Kartu BAA", -fee);
+                        SendBankResultCef(playerid, true, "Ganti Kartu", fee, refCode, "Kartu baru berhasil diterbitkan!");
+                    }
+                    else if (amt <= 0)
+                    {
+                        SendBankResultCef(playerid, false, "Transaksi", 0, refCode, "Nominal harus lebih dari 0.");
                     }
                     else if (!strcmp(act, "deposit", true))
                     {
+                        if (!pBankTellerSession[playerid] && (!pHasBankCard[playerid] || !pAtmPinOk[playerid]))
+                            return SendBankResultCef(playerid, false, "Setor Tunai", amt, refCode, "Masukkan kartu & verifikasi PIN ATM terlebih dahulu.");
                         if (amt > PlayerData[playerid][pMoney])
-                            SendClientMessage(playerid, 0xEF4444FF, "[BANK] Uang tunai tidak cukup.");
+                            SendBankResultCef(playerid, false, "Setor Tunai", amt, refCode, "Uang tunai tidak cukup.");
                         else
                         {
                             GivePlayerCash(playerid, -amt);
                             PlayerData[playerid][pBank] += amt;
                             AddBankHistory(playerid, "Setor Tunai", amt);
-                            SendClientMessage(playerid, 0x22C55EFF, "[BANK] Setor tunai berhasil!");
+                            LogTransaction(playerid, "bank_deposit", "bank", amt, PlayerData[playerid][pBank], "Setor tunai BAA");
                             SyncPlayerHud(playerid);
                             SyncPlayerInventoryCef(playerid);
+                            SendBankResultCef(playerid, true, "Setor Tunai", amt, refCode, "Setor tunai berhasil");
                         }
                     }
                     else if (!strcmp(act, "withdraw", true))
                     {
+                        if (!pHasBankCard[playerid] && !pBankTellerSession[playerid])
+                            return SendBankResultCef(playerid, false, "Tarik Tunai", amt, refCode, "Buat Kartu Debit terlebih dahulu di Teller.");
+                        if (!pBankTellerSession[playerid] && !pAtmPinOk[playerid])
+                            return SendBankResultCef(playerid, false, "Tarik Tunai", amt, refCode, "Verifikasi PIN ATM terlebih dahulu.");
+                        new dLimit = GetBankCardDailyLimit(pBankCardTier[playerid]);
+                        if (!pBankTellerSession[playerid] && dLimit > 0 && pBankDailyUsed[playerid] + amt > dLimit)
+                            return SendBankResultCef(playerid, false, "Tarik Tunai", amt, refCode, "Melebihi limit harian kartu ATM.");
                         if (amt > PlayerData[playerid][pBank])
-                            SendClientMessage(playerid, 0xEF4444FF, "[BANK] Saldo bank tidak cukup.");
+                            SendBankResultCef(playerid, false, "Tarik Tunai", amt, refCode, "Saldo bank tidak cukup.");
                         else
                         {
                             PlayerData[playerid][pBank] -= amt;
+                            if (!pBankTellerSession[playerid]) pBankDailyUsed[playerid] += amt;
                             GivePlayerCash(playerid, amt);
                             AddBankHistory(playerid, "Tarik Tunai", -amt);
-                            SendClientMessage(playerid, 0x22C55EFF, "[BANK] Tarik tunai berhasil!");
+                            LogTransaction(playerid, "bank_withdraw", "bank", -amt, PlayerData[playerid][pBank], "Tarik tunai BAA");
+                            SaveExtendedAccountFields(playerid);
                             SyncPlayerHud(playerid);
                             SyncPlayerInventoryCef(playerid);
+                            SendBankResultCef(playerid, true, "Tarik Tunai", amt, refCode, "Tarik tunai berhasil");
                         }
                     }
                     else if (!strcmp(act, "transfer", true))
                     {
-                        if (target == playerid || target < 0 || target >= MAX_PLAYERS || !IsPlayerConnected(target) || !PlayerData[target][pLoggedIn])
-                            SendClientMessage(playerid, 0xEF4444FF, "[BANK] ID penerima tidak valid / offline.");
+                        if (!pHasBankCard[playerid])
+                            return SendBankResultCef(playerid, false, "Transfer", amt, refCode, "Buat Kartu Debit di Teller Bank terlebih dahulu!");
+                        if (!strcmp(src, "phone", true))
+                        {
+                            if (pBankDailyUsed[playerid] + amt > 2500000)
+                                return SendBankResultCef(playerid, false, "Transfer HP", amt, refCode, "Melebihi limit Transfer HP Rp 2.500.000/hari (pakai ATM untuk limit lebih tinggi).");
+                        }
+                        else if (!pBankTellerSession[playerid] && !pAtmPinOk[playerid])
+                        {
+                            return SendBankResultCef(playerid, false, "Transfer ATM", amt, refCode, "Verifikasi PIN ATM terlebih dahulu.");
+                        }
+                        // Support both playerid AND account number (270000 + pDbId)
+                        new realTarget = target;
+                        if (target >= 270000)
+                        {
+                            realTarget = INVALID_PLAYER_ID;
+                            for (new k = 0; k < MAX_PLAYERS; k++)
+                            {
+                                if (IsPlayerConnected(k) && PlayerData[k][pLoggedIn] && (270000 + PlayerData[k][pDbId]) == target)
+                                {
+                                    realTarget = k;
+                                    break;
+                                }
+                            }
+                        }
+                        if (realTarget == playerid || realTarget < 0 || realTarget >= MAX_PLAYERS || !IsPlayerConnected(realTarget) || !PlayerData[realTarget][pLoggedIn])
+                            SendBankResultCef(playerid, false, "Transfer", amt, refCode, "ID/No. Rekening penerima tidak ditemukan / offline.");
                         else if (amt > PlayerData[playerid][pBank])
-                            SendClientMessage(playerid, 0xEF4444FF, "[BANK] Saldo bank tidak cukup.");
+                            SendBankResultCef(playerid, false, "Transfer", amt, refCode, "Saldo bank tidak cukup.");
                         else
                         {
+                            new dLimit = GetBankCardDailyLimit(pBankCardTier[playerid]);
+                            if (!pBankTellerSession[playerid] && dLimit > 0 && pBankDailyUsed[playerid] + amt > dLimit)
+                                return SendBankResultCef(playerid, false, "Transfer", amt, refCode, "Melebihi limit transaksi harian kartu.");
                             new senderName[MAX_PLAYER_NAME], tName[MAX_PLAYER_NAME], hTxt[40], msg[128];
                             GetPlayerName(playerid, senderName, sizeof(senderName));
-                            GetPlayerName(target, tName, sizeof(tName));
+                            GetPlayerName(realTarget, tName, sizeof(tName));
                             PlayerData[playerid][pBank] -= amt;
-                            PlayerData[target][pBank] += amt;
+                            pBankDailyUsed[playerid] += amt;
+                            PlayerData[realTarget][pBank] += amt;
                             format(hTxt, sizeof(hTxt), "Ke %s", tName);
                             AddBankHistory(playerid, hTxt, -amt);
                             format(hTxt, sizeof(hTxt), "Dari %s", senderName);
-                            AddBankHistory(target, hTxt, amt);
-                            format(msg, sizeof(msg), "[BANK] Transfer Rp %d ke %s (ID %d) berhasil!", amt, tName, target);
+                            AddBankHistory(realTarget, hTxt, amt);
+                            LogTransaction(playerid, "bank_transfer_out", "bank", -amt, PlayerData[playerid][pBank], tName);
+                            LogTransaction(realTarget, "bank_transfer_in", "bank", amt, PlayerData[realTarget][pBank], senderName);
+                            SaveExtendedAccountFields(playerid);
+                            format(msg, sizeof(msg), "[BANK] Transfer Rp %d ke %s (ID %d) berhasil!", amt, tName, realTarget);
                             SendClientMessage(playerid, 0x22C55EFF, msg);
                             format(msg, sizeof(msg), "[BANK] Menerima transfer Rp %d dari %s (ID %d).", amt, senderName, playerid);
-                            SendClientMessage(target, 0x22C55EFF, msg);
-                            SyncPlayerBankCef(target);
+                            SendClientMessage(realTarget, 0x22C55EFF, msg);
+                            SyncPlayerBankCef(realTarget);
+                            SendBankResultCef(playerid, true, "Transfer", amt, refCode, "Transfer dana berhasil dikirim!");
                         }
                     }
                     SyncPlayerBankCef(playerid);
@@ -3785,12 +4109,76 @@ public OnPlayerCommandText(playerid, cmdtext[])
     if (HandleVehicleRpCommands(playerid, cmd, params)) return 1;
     if (!strcmp(cmd, "/help", true))
     {
-        SendClientMessage(playerid, 0xFBBF24FF, "=== Daftar Perintah Xyron RP ===");
-        SendClientMessage(playerid, 0xFFFFFFFF, "Utama: /c (HP), /m (Inv), /gps, /fashion, /doc, /invoice, /stats, /save");
-        SendClientMessage(playerid, 0xFFFFFFFF, "Dokumen: /lihatkta, /showkta, /lihatbpjs, /showbpjs, /lihatsks, /showsks");
-        SendClientMessage(playerid, 0xFFFFFFFF, "Kendaraan: /mv, /lock, /engine, /lights, /hood, /trunk, /bagasi, /veh");
-        SendClientMessage(playerid, 0xFFFFFFFF, "Item/RP: /comer, /beber, /radio, /repair, /lockpick, /algemar, /pickupitem, /pay");
-        SendClientMessage(playerid, 0xFFFFFFFF, "Phone: /bank, /call, /sms, /wa, /contacts, /taxi, /iklan, /twt, /shop, /airdrop, /cam");
+        SendClientMessage(playerid, 0xFBBF24FF, "=== Panduan Bermain Xyron RP ===");
+        SendClientMessage(playerid, 0xFFFFFFFF, "Antarmuka: Gunakan ikon HP, Tas (Inventory), Peta, dan Menu Radial di layar.");
+        SendClientMessage(playerid, 0xFFFFFFFF, "Lokasi Interaktif: Tekan tombol Y di dekat Toko 24/7, Tech Zone, Bank/ATM & Fraksi.");
+        SendClientMessage(playerid, 0xFFFFFFFF, "Roleplay & Umum: /me, /do, /b, /pay, /stats, /kuota, /stuck, /save");
+        SendClientMessage(playerid, 0xFFFFFFFF, "Kendaraan & Fraksi: /duty, /f, /polisi, /ems, /bengkel, /refuel, /dealership, /myveh");
+        return 1;
+    }
+    // ---- Router Internal Tombol UI / HUD / Radial / Inventory (bukan diketik manual player) ----
+    if (!strcmp(cmd, "/app", true))
+    {
+        if (!strcmp(params, "lock", true))     { ToggleVehicleParam(playerid, 2); return 1; }
+        if (!strcmp(params, "engine", true))   { ToggleVehicleParam(playerid, 0); return 1; }
+        if (!strcmp(params, "lights", true))   { ToggleVehicleParam(playerid, 1); return 1; }
+        if (!strcmp(params, "hood", true))     { ToggleVehicleParam(playerid, 3); return 1; }
+        if (!strcmp(params, "trunk", true) || !strcmp(params, "bagasi", true)) { ToggleVehicleParam(playerid, 4); return 1; }
+        if (!strcmp(params, "mv", true))
+        {
+            ShowPlayerDialog(playerid, DLG_MY_VEHICLE, DIALOG_STYLE_LIST, "Kendaraan Saya",
+                             "Panggil Kendaraan Pribadi\nKunci / Buka Kunci\nLampu\nKap Mesin (Hood)\nBagasi (Trunk)\nMesin On/Off",
+                             "Pilih", "Tutup");
+            return 1;
+        }
+        if (!strcmp(params, "inv", true))      { SyncPlayerInventoryCef(playerid); SyncNearbyPlayersCef(playerid); SendOpenUi(playerid, "inventory"); return 1; }
+        if (!strcmp(params, "phone", true))    { SyncPlayerPhoneCef(playerid); SyncPlayerBankCef(playerid); SyncTwitFeedCef(playerid); SyncTaxiStateCef(playerid); SyncNearbyPlayersCef(playerid); SendOpenUi(playerid, "phone"); return 1; }
+        if (!strcmp(params, "fashion", true))  { ShowPlayerDialog(playerid, DLG_FASHION_MENU, DIALOG_STYLE_LIST, "Fashion & Aksesoris", "Topi Keren\nKacamata Hitam\nTas Ransel\nLepas Aksesoris", "Pakai", "Tutup"); return 1; }
+        if (!strcmp(params, "doc", true))      { ShowDocumentCard(playerid, playerid, 0); return 1; }
+        if (!strcmp(params, "kta_see", true))  { ShowDocumentCard(playerid, playerid, 1); return 1; }
+        if (!strcmp(params, "bpjs_see", true)) { ShowDocumentCard(playerid, playerid, 2); return 1; }
+        if (!strcmp(params, "sks_see", true))  { ShowDocumentCard(playerid, playerid, 3); return 1; }
+        if (!strcmp(params, "kta_show", true)) { new t = GetNearestPlayer(playerid, 4.0); if (t == INVALID_PLAYER_ID) t = playerid; ShowDocumentCard(playerid, t, 1); return 1; }
+        if (!strcmp(params, "bpjs_show", true)){ new t = GetNearestPlayer(playerid, 4.0); if (t == INVALID_PLAYER_ID) t = playerid; ShowDocumentCard(playerid, t, 2); return 1; }
+        if (!strcmp(params, "sks_show", true)) { new t = GetNearestPlayer(playerid, 4.0); if (t == INVALID_PLAYER_ID) t = playerid; ShowDocumentCard(playerid, t, 3); return 1; }
+        if (!strcmp(params, "invoice", true))
+        {
+            new body[256], line[64]; body[0] = EOS;
+            for (new i = 0; i < PlayerData[playerid][pInvoiceCount]; i++)
+            {
+                format(line, sizeof(line), "%s — Rp %d %s\n", pInvoiceReason[playerid][i], PlayerData[playerid][pInvoiceAmount][i],
+                       (PlayerData[playerid][pInvoiceAmount][i] > 0) ? "{EF4444}(Belum Lunas)" : "{22C55E}(Lunas)");
+                strcat(body, line);
+            }
+            ShowPlayerDialog(playerid, DLG_INVOICE_MENU, DIALOG_STYLE_LIST, "Daftar Invoice", body, "Bayar", "Tutup");
+            return 1;
+        }
+        if (!strcmp(params, "eat", true))      { UsePlayerItemByType(playerid, ITEM_SANDWICH); return 1; }
+        if (!strcmp(params, "drink", true))    { UsePlayerItemByType(playerid, ITEM_WATER); return 1; }
+        if (!strcmp(params, "radio", true))    { UsePlayerItemByType(playerid, ITEM_RADIO); return 1; }
+        if (!strcmp(params, "cuff", true))     { UsePlayerItemByType(playerid, ITEM_HANDCUFFS); return 1; }
+        if (!strcmp(params, "repair", true))   { UsePlayerItemByType(playerid, ITEM_REPAIRKIT); return 1; }
+        if (!strcmp(params, "lockpick", true)) { UsePlayerItemByType(playerid, ITEM_LOCKPICK); return 1; }
+        return 1;
+    }
+    // ---- Blokir /cmd untuk semua fitur berbasis UI/tombol/HP/Y ----
+    if (!strcmp(cmd, "/shop", true) || !strcmp(cmd, "/toko", true) || !strcmp(cmd, "/elektronik", true) || !strcmp(cmd, "/tech", true)
+        || !strcmp(cmd, "/bank", true) || !strcmp(cmd, "/atm", true) || !strcmp(cmd, "/wa", true) || !strcmp(cmd, "/gps", true)
+        || !strcmp(cmd, "/cleargps", true) || !strcmp(cmd, "/taxi", true) || !strcmp(cmd, "/gojek", true) || !strcmp(cmd, "/kerjataxi", true)
+        || !strcmp(cmd, "/iklan", true) || !strcmp(cmd, "/twt", true) || !strcmp(cmd, "/call", true) || !strcmp(cmd, "/sms", true)
+        || !strcmp(cmd, "/airdrop", true) || !strcmp(cmd, "/cam", true) || !strcmp(cmd, "/contacts", true)
+        || !strcmp(cmd, "/m", true) || !strcmp(cmd, "/inv", true) || !strcmp(cmd, "/inventory", true) || !strcmp(cmd, "/fashion", true)
+        || !strcmp(cmd, "/c", true) || !strcmp(cmd, "/hp", true) || !strcmp(cmd, "/phone", true)
+        || !strcmp(cmd, "/doc", true) || !strcmp(cmd, "/id", true) || !strcmp(cmd, "/invoice", true)
+        || !strcmp(cmd, "/lihatkta", true) || !strcmp(cmd, "/lihatbpjs", true) || !strcmp(cmd, "/lihatsks", true)
+        || !strcmp(cmd, "/showkta", true) || !strcmp(cmd, "/showbpjs", true) || !strcmp(cmd, "/showsks", true)
+        || !strcmp(cmd, "/comer", true) || !strcmp(cmd, "/makan", true) || !strcmp(cmd, "/beber", true) || !strcmp(cmd, "/minum", true)
+        || !strcmp(cmd, "/radio", true) || !strcmp(cmd, "/algemar", true) || !strcmp(cmd, "/borgol", true)
+        || !strcmp(cmd, "/repair", true) || !strcmp(cmd, "/lockpick", true)
+        || !strcmp(cmd, "/mv", true) || !strcmp(cmd, "/lock", true) || !strcmp(cmd, "/engine", true)
+        || !strcmp(cmd, "/lights", true) || !strcmp(cmd, "/hood", true) || !strcmp(cmd, "/trunk", true) || !strcmp(cmd, "/bagasi", true))
+    {
+        SendClientMessage(playerid, 0xF59E0BFF, "[INFO] Fitur ini diakses lewat UI (ikon HP, Tas, Menu Radial, atau tekan Y di lokasi), bukan lewat /cmd.");
         return 1;
     }
     if (!strcmp(cmd, "/stats", true))
@@ -3906,6 +4294,8 @@ public OnPlayerCommandText(playerid, cmdtext[])
     }
     if (!strcmp(cmd, "/veh", true))
     {
+        if (PlayerData[playerid][pAdminLevel] < STAFF_ADMIN)
+            return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Perintah /veh hanya untuk Admin!");
         new model = (strlen(params) > 0) ? strval(params) : 560;
         if (model < 400 || model > 611) model = 560;
         new Float:px, Float:py, Float:pz, Float:pa;
@@ -4192,8 +4582,32 @@ public OnPlayerCommandText(playerid, cmdtext[])
     }
     if (!strcmp(cmd, "/ahelp", true))
     {
-        SendClientMessage(playerid, 0x38BDF8FF, "[ADMIN] /aduty /a /goto /gethere /sethp /setarmor /givemoney /setdata");
+        SendClientMessage(playerid, 0x38BDF8FF, "[ADMIN] /aduty /a /goto /gethere /tpw /sethp /setarmor /givemoney /setdata");
         SendClientMessage(playerid, 0x38BDF8FF, "[ADMIN] /veh /destroyveh /respawnallveh /setfaction /createatm /deleteatm /kick");
+        return 1;
+    }
+    if (!strcmp(cmd, "/tpw", true))
+    {
+        if (!RequireStaff(playerid, STAFF_ADMIN)) return 1;
+        if (!strlen(params))
+        {
+            SendClientMessage(playerid, 0x38BDF8FF, "[ADMIN] Klik titik pada Peta Penuh lalu tekan 'Teleport Waypoint', atau /tpw [x] [y] [z].");
+            return 1;
+        }
+        new Float:wx = 0.0, Float:wy = 0.0, Float:wz = 15.0;
+        new spA = strfind(params, " ");
+        if (spA <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Gunakan: /tpw [x] [y] [z]");
+        new sx[16], sy[16], sz[16], rest[48];
+        strmid(sx, params, 0, spA, sizeof(sx));
+        strmid(rest, params, spA + 1, strlen(params), sizeof(rest));
+        new spB = strfind(rest, " ");
+        if (spB > 0) { strmid(sy, rest, 0, spB, sizeof(sy)); strmid(sz, rest, spB + 1, strlen(rest), sizeof(sz)); wz = floatstr(sz); }
+        else format(sy, sizeof(sy), "%s", rest);
+        wx = floatstr(sx); wy = floatstr(sy);
+        SetPlayerInterior(playerid, 0);
+        SetPlayerVirtualWorld(playerid, 0);
+        SetPlayerPosFindZ(playerid, wx, wy, wz);
+        SendClientMessage(playerid, 0x22C55EFF, "[ADMIN] Berhasil teleport ke koordinat waypoint.");
         return 1;
     }
     if (!strcmp(cmd, "/aduty", true))
@@ -4322,6 +4736,25 @@ public OnPlayerWeaponShot(playerid, WEAPON:weaponid, BULLET_HIT_TYPE:hittype, hi
     {
         SendClientMessage(playerid, 0x22C55EFF, "[SAFE ZONE] Tidak boleh menembak atau melakukan kekerasan di area ini!");
         return 0;
+    }
+    return 1;
+}
+
+public OnPlayerClickMap(playerid, Float:fX, Float:fY, Float:fZ)
+{
+    if (PlayerData[playerid][pAdminLevel] >= STAFF_ADMIN)
+    {
+        SetPlayerInterior(playerid, 0);
+        SetPlayerVirtualWorld(playerid, 0);
+        if (GetPlayerState(playerid) == PLAYER_STATE_DRIVER)
+        {
+            SetVehiclePos(GetPlayerVehicleID(playerid), fX, fY, fZ + 1.5);
+        }
+        else
+        {
+            SetPlayerPosFindZ(playerid, fX, fY, fZ);
+        }
+        SendClientMessage(playerid, 0x38BDF8FF, "[ADMIN] Teleport ke waypoint peta berhasil!");
     }
     return 1;
 }

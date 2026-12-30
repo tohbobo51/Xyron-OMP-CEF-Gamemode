@@ -393,6 +393,23 @@ public OnPlayerRpSecondTick()
             }
         }
 
+        // 3b. Live Gojek ShareLoc auto-update every 3 seconds when picking up passenger
+        if (pTaxiTargetPassenger[i] != -1 && (gettime() % 3 == 0))
+        {
+            new pax = pTaxiTargetPassenger[i];
+            if (IsPlayerConnected(pax) && pTaxiOrdering[pax] && pTaxiDriver[pax] == i)
+            {
+                new Float:tx, Float:ty, Float:tz, pName[MAX_PLAYER_NAME], slbl[48];
+                GetPlayerPos(pax, tx, ty, tz);
+                pTaxiOrderX[pax] = tx; pTaxiOrderY[pax] = ty; pTaxiOrderZ[pax] = tz;
+                GetPlayerName(pax, pName, sizeof(pName));
+                format(slbl, sizeof(slbl), "Jemput %s", pName);
+                SetPlayerCheckpoint(i, tx, ty, tz, 6.0);
+                SyncPlayerGpsCef(i, true, tx, ty, tz, slbl);
+                SyncTaxiStateCef(i);
+            }
+        }
+
         // 4. Vehicle fuel consumption (only while driving)
         if (GetPlayerState(i) == PLAYER_STATE_DRIVER)
         {

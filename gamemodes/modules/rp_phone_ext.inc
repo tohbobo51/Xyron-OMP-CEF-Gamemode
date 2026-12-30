@@ -226,9 +226,14 @@ stock HandleAuthSubmitPacket(playerid, const jsonStr[])
         SendAuthCefResult(playerid, false, "Nama IC minimal 5 karakter (contoh: Budi_Santoso).");
         return;
     }
+    if (strlen(dob) != 10 || dob[2] != '/' || dob[5] != '/')
+    {
+        SendAuthCefResult(playerid, false, "Format Tanggal Lahir wajib DD/MM/YYYY (contoh: 15/05/2000).");
+        return;
+    }
     if (skin < 0 || skin > 311) skin = (gender == 1) ? 12 : 29;
     format(pIcName[playerid], 32, "%s", icName);
-    format(pDob[playerid], 16, "%s", strlen(dob) ? dob : "01/01/2000");
+    format(pDob[playerid], 16, "%s", dob);
     format(pBirthplace[playerid], 32, "%s", strlen(birth) ? birth : "Indonesia");
     pGender[playerid] = (gender == 1) ? 1 : 0;
     PlayerData[playerid][pSkin] = skin;

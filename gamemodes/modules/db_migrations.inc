@@ -43,9 +43,15 @@ public InitDatabaseMigrations(MySQL:handle)
     mysql_tquery(handle, "ALTER TABLE `accounts` ADD COLUMN `has_sim` TINYINT(1) NOT NULL DEFAULT 0;");
     mysql_tquery(handle, "ALTER TABLE `accounts` ADD COLUMN `sim_expire_ts` INT UNSIGNED NOT NULL DEFAULT 0;");
     mysql_tquery(handle, "ALTER TABLE `accounts` ADD COLUMN `jail_sec` INT UNSIGNED NOT NULL DEFAULT 0;");
+    mysql_tquery(handle, "ALTER TABLE `accounts` ADD COLUMN `has_bank_card` TINYINT(1) NOT NULL DEFAULT 0;");
+    mysql_tquery(handle, "ALTER TABLE `accounts` ADD COLUMN `bank_pin` VARCHAR(16) NOT NULL DEFAULT '';");
+    mysql_tquery(handle, "ALTER TABLE `accounts` ADD COLUMN `bank_card_tier` TINYINT UNSIGNED NOT NULL DEFAULT 0;");
+    mysql_tquery(handle, "ALTER TABLE `accounts` ADD COLUMN `bank_card_num` VARCHAR(24) NOT NULL DEFAULT '';");
+    mysql_tquery(handle, "ALTER TABLE `accounts` ADD COLUMN `bank_daily_used` INT UNSIGNED NOT NULL DEFAULT 0;");
+    mysql_tquery(handle, "ALTER TABLE `accounts` ADD COLUMN `bank_daily_day` INT UNSIGNED NOT NULL DEFAULT 0;");
 
     mysql_tquery(handle,
-        "INSERT IGNORE INTO `schema_migrations` (`version`, `note`) VALUES (1,'base'),(2,'data_kb'),(3,'factions_atm'),(4,'ucp_auth'),(5,'rp_police_ems_vehicles'),(6,'logs_bans_groups');");
+        "INSERT IGNORE INTO `schema_migrations` (`version`, `note`) VALUES (1,'base'),(2,'data_kb'),(3,'factions_atm'),(4,'ucp_auth'),(5,'rp_police_ems_vehicles'),(6,'logs_bans_groups'),(7,'bank_cards');");
 
     printf("[MIGRATION] Skema database diverifikasi ke versi v%d.", SCHEMA_VERSION_TARGET);
 }
@@ -67,13 +73,14 @@ public SaveExtendedAccountFields(playerid)
 {
     if (!PlayerData[playerid][pLoggedIn] || PlayerData[playerid][pDbId] <= 0) return;
     if (gDB == MYSQL_INVALID_HANDLE || mysql_errno(gDB) != 0) return;
-
-    new q[384];
+    new q[640];
     mysql_format(gDB, q, sizeof(q),
-        "UPDATE `accounts` SET `ucp_name`='%e',`ic_name`='%e',`dob`='%e',`birthplace`='%e',`gender`=%d,`has_sim`=%d,`sim_expire_ts`=%d,`jail_sec`=%d WHERE `id`=%d",
+        "UPDATE `accounts` SET `ucp_name`='%e',`ic_name`='%e',`dob`='%e',`birthplace`='%e',`gender`=%d,`has_sim`=%d,`sim_expire_ts`=%d,`jail_sec`=%d,`has_bank_card`=%d,`bank_pin`='%e',`bank_card_tier`=%d,`bank_card_num`='%e',`bank_daily_used`=%d,`bank_daily_day`=%d WHERE `id`=%d",
         pUcpName[playerid], pIcName[playerid], pDob[playerid], pBirthplace[playerid],
         pGender[playerid], pHasSim[playerid] ? 1 : 0, pSimExpireTs[playerid],
-        pJailSec[playerid], PlayerData[playerid][pDbId]);
+        pJailSec[playerid], pHasBankCard[playerid] ? 1 : 0, pBankPin[playerid],
+        pBankCardTier[playerid], pBankCardNum[playerid], pBankDailyUsed[playerid],
+        pBankDailyDay[playerid], PlayerData[playerid][pDbId]);
     mysql_tquery(gDB, q);
 }
 

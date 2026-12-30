@@ -1,5 +1,5 @@
 -- =====================================================================
--- Xyron Roleplay — Open.MP + CEF MySQL Schema (Schema v6)
+-- Xyron Roleplay — Open.MP + CEF MySQL Schema (Schema v7)
 -- Kompatibel dengan MySQL 5.7+ / MariaDB 10.3+ (phpMyAdmin Lemehost)
 -- Import file ini langsung ke database MySQL kamu di phpMyAdmin.
 -- =====================================================================
@@ -20,7 +20,8 @@ INSERT IGNORE INTO `schema_migrations` (`version`, `note`) VALUES
     (3, 'factions_atm'),
     (4, 'ucp_auth'),
     (5, 'rp_police_ems_vehicles'),
-    (6, 'logs_bans_groups');
+    (6, 'logs_bans_groups'),
+    (7, 'bank_cards');
 
 CREATE TABLE IF NOT EXISTS `accounts` (
     `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -57,6 +58,12 @@ CREATE TABLE IF NOT EXISTS `accounts` (
     `has_sim` TINYINT(1) NOT NULL DEFAULT 0,
     `sim_expire_ts` INT UNSIGNED NOT NULL DEFAULT 0,
     `jail_sec` INT UNSIGNED NOT NULL DEFAULT 0,
+    `has_bank_card` TINYINT(1) NOT NULL DEFAULT 0,
+    `bank_pin` VARCHAR(16) NOT NULL DEFAULT '',
+    `bank_card_tier` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    `bank_card_num` VARCHAR(24) NOT NULL DEFAULT '',
+    `bank_daily_used` INT UNSIGNED NOT NULL DEFAULT 0,
+    `bank_daily_day` INT UNSIGNED NOT NULL DEFAULT 0,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `last_login` TIMESTAMP NULL DEFAULT NULL,
     PRIMARY KEY (`id`),
