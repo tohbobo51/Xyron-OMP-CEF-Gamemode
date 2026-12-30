@@ -917,6 +917,20 @@ stock GetBankCardTierName(tier, out[], size = sizeof(out))
     }
 }
 
+enum eBankTellerSpot {
+    btName[36],
+    Float:btX,
+    Float:btY,
+    Float:btZ
+};
+
+static const gBankTellerSpots[][eBankTellerSpot] = {
+    {"Bank Asia Afrika Pusat (Commerce)", 1456.6, -1010.8, 26.8},
+    {"Bank Asia Afrika Market",           1116.5, -1494.5, 15.8},
+    {"Bank Asia Afrika San Fierro",       -1664.2, 1207.8, 7.2},
+    {"Bank Asia Afrika Las Venturas",     2441.5,  2376.4, 11.2}
+};
+
 stock bool:IsNearBankTeller(playerid)
 {
     new Float:px, Float:py, Float:pz;
