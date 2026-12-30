@@ -451,7 +451,7 @@ new gCallTimer = -1;
 new gSalaryTimer = -1;
 
 // ======================== MODULAR #INCLUDE SUBSYSTEMS ========================
-#include "modules/config_ext.inc"
+#include "gamemodes/modules/config_ext.inc"
 
 
 new gTwitCount = 0;
@@ -2313,12 +2313,12 @@ public OnPlayerKeyStateChange(playerid, KEY:newkeys, KEY:oldkeys)
 }
 
 // ======================== FEATURE MODULES ========================
-#include "modules/db_migrations.inc"
-#include "modules/rp_world.inc"
-#include "modules/rp_phone_ext.inc"
-#include "modules/anticheat_admin.inc"
-#include "modules/rp_ems_police.inc"
-#include "modules/rp_vehicles.inc"
+#include "gamemodes/modules/db_migrations.inc"
+#include "gamemodes/modules/rp_world.inc"
+#include "gamemodes/modules/rp_phone_ext.inc"
+#include "gamemodes/modules/anticheat_admin.inc"
+#include "gamemodes/modules/rp_ems_police.inc"
+#include "gamemodes/modules/rp_vehicles.inc"
 
 public OnGameModeInit()
 {
