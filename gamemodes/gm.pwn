@@ -58,6 +58,154 @@
 #define EV_AIRDROP          23
 #define EV_SHOP_OPEN        24
 #define EV_SHOP_BUY         25
+#define EV_DATA_SYNC        26
+#define EV_DATA_TICK        27
+#define EV_DATA_DENIED      28
+#define EV_FACTION_SYNC     29
+#define EV_ATM_OPEN         30
+#define EV_GOJEK_ACTION     31
+#define EV_DATA_WIFI        32
+#define EV_CALL_ACTION      33
+#define EV_CHAT_SEND        34
+#define EV_ADMIN_SYNC       35
+
+// ======================== KUOTA DATA & WIFI ========================
+#define WIFI_REQUIRE_PROPERTY false
+#define DATA_EXPIRE_DAYS      0
+#define DEFAULT_DATA_KB       512000 // 500 MB bonus awal
+#define MAX_ATMS              30
+#define MAX_WIFI_ZONES        8
+
+// Faction IDs
+#define FACTION_NONE          0
+#define FACTION_POLICE        1
+#define FACTION_EMS           2
+#define FACTION_GOV           3
+#define FACTION_PEDAGANG      4
+#define FACTION_GOJEK         5
+
+// Satu tabel biaya kuota (KB) - mudah diubah
+enum eDataCostTable
+{
+    COST_CHAT_TEXT,
+    COST_SEND_PHOTO,
+    COST_VOICENOTE_SEC,
+    COST_CALL_SEC,
+    COST_VC_SEC,
+    COST_YT_144_MIN,
+    COST_YT_360_MIN,
+    COST_YT_720_MIN,
+    COST_YT_1080_MIN,
+    COST_YT_LOAD,
+    COST_X_REFRESH,
+    COST_X_POST,
+    COST_X_PHOTO,
+    COST_GOJEK_ORDER,
+    COST_GOJEK_TRACK_MIN,
+    COST_BANK_OPEN,
+    COST_BANK_ACTION,
+    COST_GPS_OPEN,
+    COST_GPS_NAV_MIN,
+    COST_GPS_SEARCH
+};
+
+static const gDataCost[eDataCostTable] = {
+    3,     // COST_CHAT_TEXT (WA / DM X)
+    250,   // COST_SEND_PHOTO
+    3,     // COST_VOICENOTE_SEC
+    7,     // COST_CALL_SEC (VoIP ~0.4 MB/mnt)
+    100,   // COST_VC_SEC (Video call ~6 MB/mnt)
+    1024,  // COST_YT_144_MIN (1 MB/mnt)
+    4096,  // COST_YT_360_MIN (4 MB/mnt)
+    14336, // COST_YT_720_MIN (14 MB/mnt)
+    28672, // COST_YT_1080_MIN (28 MB/mnt)
+    150,   // COST_YT_LOAD (beranda/cari)
+    40,    // COST_X_REFRESH
+    4,     // COST_X_POST
+    300,   // COST_X_PHOTO
+    8,     // COST_GOJEK_ORDER
+    10,    // COST_GOJEK_TRACK_MIN
+    20,    // COST_BANK_OPEN
+    5,     // COST_BANK_ACTION
+    120,   // COST_GPS_OPEN
+    80,    // COST_GPS_NAV_MIN
+    10     // COST_GPS_SEARCH
+};
+
+enum eDataPack
+{
+    dpId[16],
+    dpName[24],
+    dpKb,
+    dpPrice
+};
+
+static const gDataPacks[][eDataPack] = {
+    {"data_500mb", "Paket Data 500 MB", 512000,   85000},
+    {"data_1gb",   "Paket Data 1 GB",   1048576,  150000},
+    {"data_3gb",   "Paket Data 3 GB",   3145728,  420000},
+    {"data_10gb",  "Paket Data 10 GB",  10485760, 1250000}
+};
+
+enum eWifiZone
+{
+    wzName[32],
+    Float:wzX,
+    Float:wzY,
+    Float:wzZ,
+    Float:wzRadius
+};
+
+static const gWifiZones[][eWifiZone] = {
+    {"WiFi Bandara LSIA",   1642.59, -2241.24, 13.55, 45.0},
+    {"WiFi Tech Zone LS",   1466.20, -1742.50, 13.50, 35.0},
+    {"WiFi Tech Zone East", 2407.10, -1386.40, 24.10, 35.0},
+    {"WiFi Balai Kota",     1480.80, -1749.20, 15.40, 40.0},
+    {"WiFi RS All Saints",  1178.90, -1323.50, 14.10, 35.0},
+    {"WiFi Tech Zone SF",  -1980.80,   138.00, 27.70, 35.0},
+    {"WiFi Tech Zone LV",   2104.50,  2257.60, 11.00, 35.0},
+    {"WiFi Lounge Pedagang",2000.30, -1445.00, 13.55, 35.0}
+};
+
+enum eFactionDutySpot
+{
+    fdFaction,
+    fdName[32],
+    Float:fdX,
+    Float:fdY,
+    Float:fdZ,
+    Float:fdIntX,
+    Float:fdIntY,
+    Float:fdIntZ,
+    fdIntId,
+    fdVw
+};
+
+static const gFactionSpots[][eFactionDutySpot] = {
+    {FACTION_POLICE,   "Markas Polisi (SAPD)",   1554.9, -1675.6, 16.2,  246.7,   63.9, 1003.6, 6,  10},
+    {FACTION_EMS,      "RS All Saints (EMS)",    1172.9, -1323.3, 15.4,  203.9,  -49.7, 1001.8, 1,  20},
+    {FACTION_GOV,      "Balai Kota (Pemkot)",    1481.0, -1772.3, 18.8,  389.8,  173.8, 1008.4, 3,  30},
+    {FACTION_PEDAGANG, "Lounge Pedagang LS",     2000.3, -1445.0, 13.6, 1212.1,  -26.2, 1000.9, 3,  40},
+    {FACTION_GOJEK,    "Basecamp Gojek/Grab",    1778.1, -1701.2, 13.5, 1778.1, -1701.2,   13.5, 0,  0}
+};
+
+static const gFactionNames[][] = {
+    "Warga",
+    "Polisi (SAPD)",
+    "Dokter (EMS)",
+    "Pemerintah",
+    "Pedagang",
+    "Gojek / Grab"
+};
+
+static const gFactionSalaries[] = {
+    0,
+    180000,
+    175000,
+    190000,
+    120000,
+    95000
+};
 
 #define MAX_TWT_POSTS       20
 #define MAX_BANK_HIST       8
@@ -228,7 +376,28 @@ enum ePlayerData
     pInvoiceAmount[MAX_INVOICES],
     pContactCount,
     pInvType[MAX_INV_SLOTS],
-    pInvQty[MAX_INV_SLOTS]
+    pInvQty[MAX_INV_SLOTS],
+    pDataKB,
+    pDataMaxKB,
+    bool:pWifiEnabled,
+    bool:pDataDirty,
+    bool:pWarnedLowData,
+    pDataLastTick,
+    pDataUsedWA,
+    pDataUsedX,
+    pDataUsedYT,
+    pDataUsedGojek,
+    pDataUsedBank,
+    pDataUsedGps,
+    pDataUsedCall,
+    pDataUsedVC,
+    pFaction,
+    pFactionRank,
+    bool:pFactionDuty,
+    pAdminLevel,
+    bool:pAdminDuty,
+    bool:pCallIsVideo,
+    pActiveCallSec
 };
 
 new PlayerData[MAX_PLAYERS][ePlayerData];
@@ -261,6 +430,25 @@ new Float:pTaxiOrderZ[MAX_PLAYERS];
 new pTaxiDriver[MAX_PLAYERS];          // playerid driver yang menerima pesanan penumpang ini (-1 jika belum)
 new pTaxiTargetPassenger[MAX_PLAYERS]; // playerid penumpang yang sedang dijemput driver ini (-1 jika kosong)
 new bool:pTaxiRejected[MAX_PLAYERS][MAX_PLAYERS];
+new pTaxiMode[MAX_PLAYERS][12]; // goride / gofood / gosend
+new pTaxiItem[MAX_PLAYERS][40];
+new Float:pTaxiDestX[MAX_PLAYERS];
+new Float:pTaxiDestY[MAX_PLAYERS];
+new Float:pTaxiDestZ[MAX_PLAYERS];
+
+enum eDynamicAtm {
+    bool:atmActive,
+    Float:atmX,
+    Float:atmY,
+    Float:atmZ,
+    Float:atmRZ,
+    atmObjId,
+    Text3D:atmLabel
+};
+new gAtms[MAX_ATMS][eDynamicAtm];
+new gDataSaveTimer = -1;
+new gCallTimer = -1;
+new gSalaryTimer = -1;
 
 new gTwitCount = 0;
 new gTwitId[MAX_TWT_POSTS];
@@ -299,7 +487,8 @@ static const gShopLocations[][eShopLoc] = {
     {"Tech Zone LS",         true,   1466.2, -1742.5, 13.5},
     {"Tech Zone Market",     true,   1124.2, -1489.0, 22.8},
     {"Tech Zone SF",         true,  -1980.8,   138.0, 27.7},
-    {"Tech Zone LV",         true,   2104.5,  2257.6, 11.0}
+    {"Tech Zone LV",         true,   2104.5,  2257.6, 11.0},
+    {"Tech Zone East LS",    true,   2407.1, -1386.4, 24.1}
 };
 
 new gHudTimer = -1;
@@ -313,6 +502,12 @@ forward OnAccountCheck(playerid);
 forward OnAccountCreated(playerid);
 forward OnAccountLoaded(playerid);
 forward OnInventoryLoaded(playerid);
+forward SaveDirtyDataQuota();
+forward ProcessActiveCalls();
+forward PayFactionSalaries();
+forward OnAtmsLoaded();
+forward OnAtmCreated(slot);
+forward OnPlayerKeyStateChange(playerid, KEY:newkeys, KEY:oldkeys);
 forward OnContactsLoaded(playerid);
 forward OnInvoicesLoaded(playerid);
 
@@ -928,7 +1123,11 @@ stock TrimWhitespace(str[])
 stock InitDatabaseTables(MySQL:handle)
 {
     if (handle == MYSQL_INVALID_HANDLE || mysql_errno(handle) != 0) return;
-    mysql_tquery(handle, "CREATE TABLE IF NOT EXISTS `accounts` (`id` INT UNSIGNED NOT NULL AUTO_INCREMENT, `username` VARCHAR(24) NOT NULL, `password` VARCHAR(64) NOT NULL, `salt` VARCHAR(16) NOT NULL, `money` INT NOT NULL DEFAULT 4500, `bank` INT NOT NULL DEFAULT 15000, `skin` INT NOT NULL DEFAULT 29, `score` INT NOT NULL DEFAULT 1, `pos_x` FLOAT NOT NULL DEFAULT 1642.5931, `pos_y` FLOAT NOT NULL DEFAULT -2241.2385, `pos_z` FLOAT NOT NULL DEFAULT 13.5468, `pos_a` FLOAT NOT NULL DEFAULT 0.0, `phone_number` VARCHAR(16) NOT NULL, `radio_freq` INT NOT NULL DEFAULT 100, `hunger` TINYINT UNSIGNED NOT NULL DEFAULT 90, `thirst` TINYINT UNSIGNED NOT NULL DEFAULT 90, `sleep` TINYINT UNSIGNED NOT NULL DEFAULT 95, `stress` TINYINT UNSIGNED NOT NULL DEFAULT 10, `has_kta` TINYINT(1) NOT NULL DEFAULT 1, `has_bpjs` TINYINT(1) NOT NULL DEFAULT 1, `has_sks` TINYINT(1) NOT NULL DEFAULT 1, `veh_model` INT NOT NULL DEFAULT 560, `admin_level` TINYINT UNSIGNED NOT NULL DEFAULT 0, `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, `last_login` TIMESTAMP NULL DEFAULT NULL, PRIMARY KEY (`id`), UNIQUE KEY `uq_accounts_username` (`username`), KEY `idx_accounts_phone` (`phone_number`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+    mysql_tquery(handle, "CREATE TABLE IF NOT EXISTS `accounts` (`id` INT UNSIGNED NOT NULL AUTO_INCREMENT, `username` VARCHAR(24) NOT NULL, `password` VARCHAR(64) NOT NULL, `salt` VARCHAR(16) NOT NULL, `money` INT NOT NULL DEFAULT 4500, `bank` INT NOT NULL DEFAULT 15000, `skin` INT NOT NULL DEFAULT 29, `score` INT NOT NULL DEFAULT 1, `pos_x` FLOAT NOT NULL DEFAULT 1642.5931, `pos_y` FLOAT NOT NULL DEFAULT -2241.2385, `pos_z` FLOAT NOT NULL DEFAULT 13.5468, `pos_a` FLOAT NOT NULL DEFAULT 0.0, `phone_number` VARCHAR(16) NOT NULL, `radio_freq` INT NOT NULL DEFAULT 100, `hunger` TINYINT UNSIGNED NOT NULL DEFAULT 90, `thirst` TINYINT UNSIGNED NOT NULL DEFAULT 90, `sleep` TINYINT UNSIGNED NOT NULL DEFAULT 95, `stress` TINYINT UNSIGNED NOT NULL DEFAULT 10, `has_kta` TINYINT(1) NOT NULL DEFAULT 1, `has_bpjs` TINYINT(1) NOT NULL DEFAULT 1, `has_sks` TINYINT(1) NOT NULL DEFAULT 1, `veh_model` INT NOT NULL DEFAULT 560, `data_kb` BIGINT NOT NULL DEFAULT 512000, `faction` TINYINT UNSIGNED NOT NULL DEFAULT 0, `faction_rank` TINYINT UNSIGNED NOT NULL DEFAULT 0, `admin_level` TINYINT UNSIGNED NOT NULL DEFAULT 0, `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, `last_login` TIMESTAMP NULL DEFAULT NULL, PRIMARY KEY (`id`), UNIQUE KEY `uq_accounts_username` (`username`), KEY `idx_accounts_phone` (`phone_number`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+    mysql_tquery(handle, "CREATE TABLE IF NOT EXISTS `dynamic_atms` (`id` INT UNSIGNED NOT NULL AUTO_INCREMENT, `x` FLOAT NOT NULL, `y` FLOAT NOT NULL, `z` FLOAT NOT NULL, `rz` FLOAT NOT NULL DEFAULT 0.0, PRIMARY KEY (`id`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
+    mysql_tquery(handle, "ALTER TABLE `accounts` ADD COLUMN `data_kb` BIGINT NOT NULL DEFAULT 512000;");
+    mysql_tquery(handle, "ALTER TABLE `accounts` ADD COLUMN `faction` TINYINT UNSIGNED NOT NULL DEFAULT 0;");
+    mysql_tquery(handle, "ALTER TABLE `accounts` ADD COLUMN `faction_rank` TINYINT UNSIGNED NOT NULL DEFAULT 0;");
     mysql_tquery(handle, "CREATE TABLE IF NOT EXISTS `player_inventory` (`id` INT UNSIGNED NOT NULL AUTO_INCREMENT, `account_id` INT UNSIGNED NOT NULL, `slot` TINYINT UNSIGNED NOT NULL, `item_type` TINYINT UNSIGNED NOT NULL, `qty` INT UNSIGNED NOT NULL DEFAULT 1, PRIMARY KEY (`id`), UNIQUE KEY `uq_inv_account_slot` (`account_id`, `slot`), CONSTRAINT `fk_inv_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
     mysql_tquery(handle, "CREATE TABLE IF NOT EXISTS `player_contacts` (`id` INT UNSIGNED NOT NULL AUTO_INCREMENT, `account_id` INT UNSIGNED NOT NULL, `name` VARCHAR(24) NOT NULL, `phone_number` VARCHAR(16) NOT NULL, PRIMARY KEY (`id`), KEY `idx_contacts_account` (`account_id`), CONSTRAINT `fk_contacts_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
     mysql_tquery(handle, "CREATE TABLE IF NOT EXISTS `player_invoices` (`id` INT UNSIGNED NOT NULL AUTO_INCREMENT, `account_id` INT UNSIGNED NOT NULL, `reason` VARCHAR(32) NOT NULL, `amount` INT UNSIGNED NOT NULL DEFAULT 0, `paid` TINYINT(1) NOT NULL DEFAULT 0, `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (`id`), KEY `idx_invoices_account` (`account_id`), CONSTRAINT `fk_invoices_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
@@ -1033,6 +1232,29 @@ stock ResetPlayerData(playerid)
     PlayerData[playerid][pThirst] = 90;
     PlayerData[playerid][pSleep] = 95;
     PlayerData[playerid][pStress] = 10;
+    PlayerData[playerid][pDataKB] = DEFAULT_DATA_KB;
+    PlayerData[playerid][pDataMaxKB] = DEFAULT_DATA_KB;
+    PlayerData[playerid][pWifiEnabled] = false;
+    PlayerData[playerid][pDataDirty] = false;
+    PlayerData[playerid][pWarnedLowData] = false;
+    PlayerData[playerid][pDataLastTick] = 0;
+    PlayerData[playerid][pDataUsedWA] = 0;
+    PlayerData[playerid][pDataUsedX] = 0;
+    PlayerData[playerid][pDataUsedYT] = 0;
+    PlayerData[playerid][pDataUsedGojek] = 0;
+    PlayerData[playerid][pDataUsedBank] = 0;
+    PlayerData[playerid][pDataUsedGps] = 0;
+    PlayerData[playerid][pDataUsedCall] = 0;
+    PlayerData[playerid][pDataUsedVC] = 0;
+    PlayerData[playerid][pFaction] = FACTION_NONE;
+    PlayerData[playerid][pFactionRank] = 0;
+    PlayerData[playerid][pFactionDuty] = false;
+    PlayerData[playerid][pAdminLevel] = 0;
+    PlayerData[playerid][pAdminDuty] = false;
+    PlayerData[playerid][pCallIsVideo] = false;
+    PlayerData[playerid][pActiveCallSec] = 0;
+    format(pTaxiMode[playerid], 12, "goride");
+    pTaxiItem[playerid][0] = EOS;
     PlayerData[playerid][pHasKTA] = true;
     PlayerData[playerid][pHasBPJS] = true;
     PlayerData[playerid][pHasSKS] = true;
@@ -1113,9 +1335,9 @@ stock SaveAccount(playerid)
         }
     }
 
-    new q[512];
+    new q[640];
     mysql_format(gDB, q, sizeof(q),
-        "UPDATE `accounts` SET `money`=%d,`bank`=%d,`skin`=%d,`score`=%d,`pos_x`=%f,`pos_y`=%f,`pos_z`=%f,`pos_a`=%f,`phone_number`='%e',`radio_freq`=%d,`hunger`=%d,`thirst`=%d,`sleep`=%d,`stress`=%d,`has_kta`=%d,`has_bpjs`=%d,`has_sks`=%d,`veh_model`=%d,`last_login`=NOW() WHERE `id`=%d",
+        "UPDATE `accounts` SET `money`=%d,`bank`=%d,`skin`=%d,`score`=%d,`pos_x`=%f,`pos_y`=%f,`pos_z`=%f,`pos_a`=%f,`phone_number`='%e',`radio_freq`=%d,`hunger`=%d,`thirst`=%d,`sleep`=%d,`stress`=%d,`has_kta`=%d,`has_bpjs`=%d,`has_sks`=%d,`veh_model`=%d,`data_kb`=%d,`faction`=%d,`faction_rank`=%d,`admin_level`=%d,`last_login`=NOW() WHERE `id`=%d",
         PlayerData[playerid][pMoney],
         PlayerData[playerid][pBank],
         PlayerData[playerid][pSkin],
@@ -1134,6 +1356,10 @@ stock SaveAccount(playerid)
         PlayerData[playerid][pHasBPJS] ? 1 : 0,
         PlayerData[playerid][pHasSKS] ? 1 : 0,
         PlayerData[playerid][pPersonalVehModel],
+        PlayerData[playerid][pDataKB],
+        PlayerData[playerid][pFaction],
+        PlayerData[playerid][pFactionRank],
+        PlayerData[playerid][pAdminLevel],
         PlayerData[playerid][pDbId]);
     mysql_tquery(gDB, q);
 
@@ -1304,6 +1530,14 @@ public OnAccountLoaded(playerid)
     cache_get_value_name_int(0, "sleep", PlayerData[playerid][pSleep]);
     cache_get_value_name_int(0, "stress", PlayerData[playerid][pStress]);
     cache_get_value_name_int(0, "veh_model", PlayerData[playerid][pPersonalVehModel]);
+    new loadedKb = DEFAULT_DATA_KB;
+    cache_get_value_name_int(0, "data_kb", loadedKb);
+    if (loadedKb < 0) loadedKb = 0;
+    PlayerData[playerid][pDataKB] = loadedKb;
+    PlayerData[playerid][pDataMaxKB] = (loadedKb > DEFAULT_DATA_KB) ? loadedKb : DEFAULT_DATA_KB;
+    cache_get_value_name_int(0, "faction", PlayerData[playerid][pFaction]);
+    cache_get_value_name_int(0, "faction_rank", PlayerData[playerid][pFactionRank]);
+    cache_get_value_name_int(0, "admin_level", PlayerData[playerid][pAdminLevel]);
     cache_get_value_name_int(0, "has_kta", tmpBool);  PlayerData[playerid][pHasKTA] = (tmpBool != 0);
     cache_get_value_name_int(0, "has_bpjs", tmpBool); PlayerData[playerid][pHasBPJS] = (tmpBool != 0);
     cache_get_value_name_int(0, "has_sks", tmpBool);  PlayerData[playerid][pHasSKS] = (tmpBool != 0);
@@ -1349,6 +1583,8 @@ public OnInventoryLoaded(playerid)
         }
     }
     SyncPlayerInventoryCef(playerid);
+    SyncPlayerDataCef(playerid);
+    SyncPlayerFactionCef(playerid);
     return 1;
 }
 
@@ -1747,6 +1983,318 @@ main()
     print("=============================================");
 }
 
+// ======================== KUOTA DATA, WIFI, ATM, FRAKSI ========================
+stock bool:IsPlayerOnValidWifi(playerid)
+{
+    if (!PlayerData[playerid][pWifiEnabled]) return false;
+#if WIFI_REQUIRE_PROPERTY == false
+    return true;
+#else
+    new Float:px, Float:py, Float:pz;
+    GetPlayerPos(playerid, px, py, pz);
+    for (new i = 0; i < sizeof(gWifiZones); i++)
+    {
+        if (VectorSize(px - gWifiZones[i][wzX], py - gWifiZones[i][wzY], pz - gWifiZones[i][wzZ]) <= gWifiZones[i][wzRadius])
+            return true;
+    }
+    return false;
+#endif
+}
+
+stock SyncPlayerDataCef(playerid)
+{
+    if (!IsPlayerConnected(playerid)) return;
+    new bool:wifi = IsPlayerOnValidWifi(playerid);
+    new usedTotal = PlayerData[playerid][pDataUsedWA] + PlayerData[playerid][pDataUsedX] + PlayerData[playerid][pDataUsedYT] + PlayerData[playerid][pDataUsedGojek] + PlayerData[playerid][pDataUsedBank] + PlayerData[playerid][pDataUsedGps] + PlayerData[playerid][pDataUsedCall] + PlayerData[playerid][pDataUsedVC];
+    new json[360];
+    format(json, sizeof(json), "{"dataKb":%d,"maxKb":%d,"wifi":%s,"wifiToggle":%s,"wifiReqProp":%s,"usedToday":%d,"usage":{"wa":%d,"x":%d,"yt":%d,"gojek":%d,"bank":%d,"gps":%d,"call":%d,"vc":%d}}",
+           PlayerData[playerid][pDataKB], PlayerData[playerid][pDataMaxKB], wifi ? "true" : "false",
+           PlayerData[playerid][pWifiEnabled] ? "true" : "false", WIFI_REQUIRE_PROPERTY ? "true" : "false",
+           usedTotal, PlayerData[playerid][pDataUsedWA], PlayerData[playerid][pDataUsedX],
+           PlayerData[playerid][pDataUsedYT], PlayerData[playerid][pDataUsedGojek],
+           PlayerData[playerid][pDataUsedBank], PlayerData[playerid][pDataUsedGps],
+           PlayerData[playerid][pDataUsedCall], PlayerData[playerid][pDataUsedVC]);
+    SendApkCefPacket(playerid, EV_DATA_SYNC, json);
+}
+
+stock bool:UseData(playerid, kb, const app[])
+{
+    if (!IsPlayerConnected(playerid)) return false;
+    if (kb <= 0) return true;
+    if (!strcmp(app, "camera", true) || !strcmp(app, "airdrop", true)) return true;
+    if (IsPlayerOnValidWifi(playerid))
+    {
+        return true;
+    }
+    if (PlayerData[playerid][pDataKB] < kb)
+    {
+        new json[160];
+        format(json, sizeof(json), "{"app":"%s","neededKb":%d,"dataKb":%d,"reason":"kuota_habis"}", app, kb, PlayerData[playerid][pDataKB]);
+        SendApkCefPacket(playerid, EV_DATA_DENIED, json);
+        SendClientMessage(playerid, 0xEF4444FF, "[KUOTA] Kuota habis! Beli paket data di Tech Zone atau aktifkan WiFi.");
+        return false;
+    }
+    PlayerData[playerid][pDataKB] -= kb;
+    PlayerData[playerid][pDataDirty] = true;
+    if (!strcmp(app, "wa", true) || !strcmp(app, "dm", true)) PlayerData[playerid][pDataUsedWA] += kb;
+    else if (!strcmp(app, "x", true) || !strcmp(app, "twt", true)) PlayerData[playerid][pDataUsedX] += kb;
+    else if (!strcmp(app, "yt", true) || !strcmp(app, "youtube", true)) PlayerData[playerid][pDataUsedYT] += kb;
+    else if (!strcmp(app, "gojek", true) || !strcmp(app, "taxi", true)) PlayerData[playerid][pDataUsedGojek] += kb;
+    else if (!strcmp(app, "bank", true)) PlayerData[playerid][pDataUsedBank] += kb;
+    else if (!strcmp(app, "gps", true)) PlayerData[playerid][pDataUsedGps] += kb;
+    else if (!strcmp(app, "call", true)) PlayerData[playerid][pDataUsedCall] += kb;
+    else if (!strcmp(app, "vc", true)) PlayerData[playerid][pDataUsedVC] += kb;
+
+    new maxKb = PlayerData[playerid][pDataMaxKB];
+    if (maxKb <= 0) maxKb = DEFAULT_DATA_KB;
+    if (PlayerData[playerid][pDataKB] <= (maxKb / 10) && !PlayerData[playerid][pWarnedLowData] && PlayerData[playerid][pDataKB] > 0)
+    {
+        PlayerData[playerid][pWarnedLowData] = true;
+        SendClientMessage(playerid, 0xF59E0BFF, "[KUOTA] Peringatan: Sisa kuota internet kamu di bawah 10%!");
+    }
+    else if (PlayerData[playerid][pDataKB] <= 0)
+    {
+        SendClientMessage(playerid, 0xEF4444FF, "[KUOTA] Kuota internet habis! Kunjungi Tech Zone untuk isi ulang.");
+    }
+    SyncPlayerDataCef(playerid);
+    return true;
+}
+
+stock SyncPlayerFactionCef(playerid)
+{
+    if (!IsPlayerConnected(playerid)) return;
+    new f = PlayerData[playerid][pFaction];
+    if (f < 0 || f >= sizeof(gFactionNames)) f = 0;
+    new json[220];
+    format(json, sizeof(json), "{"faction":%d,"factionName":"%s","rank":%d,"duty":%s,"salary":%d,"admin":%d}",
+           f, gFactionNames[f], PlayerData[playerid][pFactionRank],
+           PlayerData[playerid][pFactionDuty] ? "true" : "false", gFactionSalaries[f], PlayerData[playerid][pAdminLevel]);
+    SendApkCefPacket(playerid, EV_FACTION_SYNC, json);
+}
+
+stock bool:IsPlayerNearElecShop(playerid)
+{
+    new Float:px, Float:py, Float:pz;
+    GetPlayerPos(playerid, px, py, pz);
+    for (new i = 0; i < sizeof(gShopLocations); i++)
+    {
+        if (gShopLocations[i][shElec] && VectorSize(px - gShopLocations[i][shX], py - gShopLocations[i][shY], pz - gShopLocations[i][shZ]) <= 12.0)
+            return true;
+    }
+    return false;
+}
+
+stock CreateAtmEntity(slot, Float:x, Float:y, Float:z, Float:rz)
+{
+    gAtms[slot][atmActive] = true;
+    gAtms[slot][atmX] = x;
+    gAtms[slot][atmY] = y;
+    gAtms[slot][atmZ] = z;
+    gAtms[slot][atmRZ] = rz;
+    gAtms[slot][atmObjId] = CreateObject(2942, x, y, z - 0.35, 0.0, 0.0, rz);
+    gAtms[slot][atmLabel] = Create3DTextLabel("{38BDF8}[ATM BANK XYRON]\n{FFFFFF}Tekan {FACC15}Y{FFFFFF} / ketik /atm", 0xFFFFFFFF, x, y, z + 0.75, 10.0, 0, false);
+}
+
+stock SeedDefaultAtms()
+{
+    static const Float:defAtms[][4] = {
+        {1456.8, -1012.2, 26.8, 180.0},
+        {1638.0, -2238.5, 13.5, 0.0},
+        {1928.1, -1772.0, 13.5, 90.0},
+        {1176.2, -1320.2, 14.1, 270.0},
+        {1546.5, -1672.5, 13.6, 90.0},
+        {1464.0, -1744.5, 13.5, 180.0},
+        {2404.5, -1385.0, 24.1, 90.0},
+        {-1978.0, 140.0, 27.7, 0.0},
+        {2107.0, 2259.0, 11.0, 90.0}
+    };
+    for (new i = 0; i < sizeof(defAtms) && i < MAX_ATMS; i++)
+    {
+        CreateAtmEntity(i, defAtms[i][0], defAtms[i][1], defAtms[i][2], defAtms[i][3]);
+    }
+}
+
+stock FindNearestAtm(playerid, Float:maxDist = 3.5)
+{
+    new Float:px, Float:py, Float:pz;
+    GetPlayerPos(playerid, px, py, pz);
+    for (new i = 0; i < MAX_ATMS; i++)
+    {
+        if (gAtms[i][atmActive] && VectorSize(px - gAtms[i][atmX], py - gAtms[i][atmY], pz - gAtms[i][atmZ]) <= maxDist)
+            return i;
+    }
+    return -1;
+}
+
+stock LoadTokoGadgetMapping()
+{
+    // Subset mapping Toko Gadget East LS (diadaptasi dari referensi ext_tokogadget.inc, <= 120 objek agar aman tanpa streamer)
+    CreateObject(19445, 2411.57, -1377.37, 24.21, 88.64, 522.84, 107.16);
+    CreateObject(19482, 2402.68, -1382.69, 27.06, -0.40, 1.30, -180.00);
+    CreateObject(19445, 2402.75, -1387.25, 28.34, 0.40, -1.30, 0.00);
+    CreateObject(19445, 2407.52, -1377.67, 28.37, 1.30, 0.40, -90.01);
+    CreateObject(19353, 2411.79, -1392.13, 25.11, 1.30, 0.40, -90.01);
+    CreateObject(19445, 2411.86, -1393.56, 25.00, 0.00, 0.00, 0.00);
+    CreateObject(19445, 2406.50, -1393.56, 25.00, 0.00, 0.00, 0.00);
+    CreateObject(19445, 2403.00, -1393.56, 25.00, 0.00, 0.00, 0.00);
+    CreateObject(19482, 2407.10, -1386.40, 27.20, 0.00, 0.00, 90.00);
+    CreateObject(1274,  2407.10, -1386.40, 24.10, 0.00, 0.00, 0.00);
+}
+
+public SaveDirtyDataQuota()
+{
+    if (gDB == MYSQL_INVALID_HANDLE || mysql_errno(gDB) != 0) return 1;
+    new q[160];
+    for (new i = 0; i < MAX_PLAYERS; i++)
+    {
+        if (IsPlayerConnected(i) && PlayerData[i][pLoggedIn] && PlayerData[i][pDbId] > 0 && PlayerData[i][pDataDirty])
+        {
+            PlayerData[i][pDataDirty] = false;
+            mysql_format(gDB, q, sizeof(q), "UPDATE `accounts` SET `data_kb`=%d WHERE `id`=%d", PlayerData[i][pDataKB], PlayerData[i][pDbId]);
+            mysql_tquery(gDB, q);
+        }
+    }
+    return 1;
+}
+
+public ProcessActiveCalls()
+{
+    for (new i = 0; i < MAX_PLAYERS; i++)
+    {
+        if (!IsPlayerConnected(i) || !PlayerData[i][pLoggedIn]) continue;
+        if (PlayerData[i][pCallTarget] == INVALID_PLAYER_ID && PlayerData[i][pActiveCallSec] <= 0) continue;
+        new cost = PlayerData[i][pCallIsVideo] ? gDataCost[COST_VC_SEC] : gDataCost[COST_CALL_SEC];
+        if (!UseData(i, cost, PlayerData[i][pCallIsVideo] ? "vc" : "call"))
+        {
+            new peer = PlayerData[i][pCallTarget];
+            PlayerData[i][pCallTarget] = INVALID_PLAYER_ID;
+            PlayerData[i][pCallIsVideo] = false;
+            PlayerData[i][pActiveCallSec] = 0;
+            SendApkCefPacket(i, EV_CALL_ACTION, "{"action":"ended","reason":"kuota_habis"}");
+            if (peer >= 0 && peer < MAX_PLAYERS && IsPlayerConnected(peer))
+            {
+                PlayerData[peer][pCallTarget] = INVALID_PLAYER_ID;
+                PlayerData[peer][pCallIsVideo] = false;
+                PlayerData[peer][pActiveCallSec] = 0;
+                SendApkCefPacket(peer, EV_CALL_ACTION, "{"action":"ended","reason":"peer_kuota_habis"}");
+                SendClientMessage(peer, 0xF59E0BFF, "[TELEPON] Panggilan terputus (kuota lawan bicara habis).");
+            }
+        }
+        else
+        {
+            PlayerData[i][pActiveCallSec]++;
+        }
+    }
+    return 1;
+}
+
+public PayFactionSalaries()
+{
+    for (new i = 0; i < MAX_PLAYERS; i++)
+    {
+        if (!IsPlayerConnected(i) || !PlayerData[i][pLoggedIn] || !PlayerData[i][pFactionDuty]) continue;
+        new f = PlayerData[i][pFaction];
+        if (f <= FACTION_NONE || f >= sizeof(gFactionSalaries)) continue;
+        new pay = gFactionSalaries[f] + (PlayerData[i][pFactionRank] * 15000);
+        PlayerData[i][pBank] += pay;
+        AddBankHistory(i, "Gaji Fraksi", pay);
+        SyncPlayerBankCef(i);
+        new msg[112];
+        format(msg, sizeof(msg), "[GAJI] Kamu menerima gaji %s sebesar Rp %d ke rekening bank.", gFactionNames[f], pay);
+        SendClientMessage(i, 0x22C55EFF, msg);
+    }
+    return 1;
+}
+
+public OnAtmsLoaded()
+{
+    new rows = cache_num_rows();
+    if (rows <= 0)
+    {
+        SeedDefaultAtms();
+        return 1;
+    }
+    for (new i = 0; i < rows && i < MAX_ATMS; i++)
+    {
+        new Float:ax, Float:ay, Float:az, Float:arz;
+        cache_get_value_name_float(i, "x", ax);
+        cache_get_value_name_float(i, "y", ay);
+        cache_get_value_name_float(i, "z", az);
+        cache_get_value_name_float(i, "rz", arz);
+        CreateAtmEntity(i, ax, ay, az, arz);
+    }
+    return 1;
+}
+
+public OnAtmCreated(slot)
+{
+    #pragma unused slot
+    return 1;
+}
+
+public OnPlayerKeyStateChange(playerid, KEY:newkeys, KEY:oldkeys)
+{
+    #pragma unused oldkeys
+    if (!IsPlayerConnected(playerid) || !PlayerData[playerid][pLoggedIn]) return 1;
+    if ((newkeys & KEY_YES) && !IsPlayerInAnyVehicle(playerid))
+    {
+        new Float:px, Float:py, Float:pz;
+        GetPlayerPos(playerid, px, py, pz);
+        // 1. Cek Toko 24/7 & Toko Elektronik
+        for (new i = 0; i < sizeof(gShopLocations); i++)
+        {
+            if (VectorSize(px - gShopLocations[i][shX], py - gShopLocations[i][shY], pz - gShopLocations[i][shZ]) <= 4.0)
+            {
+                OpenShopUi(playerid, gShopLocations[i][shElec]);
+                return 1;
+            }
+        }
+        // 2. Cek Dynamic ATM -> buka UI Bank
+        new atmId = FindNearestAtm(playerid, 3.5);
+        if (atmId != -1)
+        {
+            if (!UseData(playerid, gDataCost[COST_BANK_OPEN], "bank")) return 1;
+            SyncPlayerBankCef(playerid);
+            new json[96];
+            format(json, sizeof(json), "{"atmId":%d,"bank":%d,"cash":%d}", atmId, PlayerData[playerid][pBank], PlayerData[playerid][pMoney]);
+            SendApkCefPacket(playerid, EV_ATM_OPEN, json);
+            SendOpenUi(playerid, "bank");
+            return 1;
+        }
+        // 3. Cek Faction Duty & Interior/Exterior entrance
+        for (new f = 0; f < sizeof(gFactionSpots); f++)
+        {
+            if (VectorSize(px - gFactionSpots[f][fdX], py - gFactionSpots[f][fdY], pz - gFactionSpots[f][fdZ]) <= 3.5)
+            {
+                if (gFactionSpots[f][fdIntId] != 0)
+                {
+                    SetPlayerInterior(playerid, gFactionSpots[f][fdIntId]);
+                    SetPlayerVirtualWorld(playerid, gFactionSpots[f][fdVw]);
+                    SetPlayerPos(playerid, gFactionSpots[f][fdIntX], gFactionSpots[f][fdIntY], gFactionSpots[f][fdIntZ]);
+                    SendClientMessage(playerid, 0x38BDF8FF, "[LOKASI] Kamu masuk ke interior. Tekan Y di pintu untuk keluar.");
+                }
+                else
+                {
+                    SendClientMessage(playerid, 0xFACC15FF, "[FRAKSI] Gunakan /duty untuk On/Off Duty.");
+                }
+                return 1;
+            }
+            if (gFactionSpots[f][fdIntId] != 0 && GetPlayerInterior(playerid) == gFactionSpots[f][fdIntId] && GetPlayerVirtualWorld(playerid) == gFactionSpots[f][fdVw])
+            {
+                if (VectorSize(px - gFactionSpots[f][fdIntX], py - gFactionSpots[f][fdIntY], pz - gFactionSpots[f][fdIntZ]) <= 3.5)
+                {
+                    SetPlayerInterior(playerid, 0);
+                    SetPlayerVirtualWorld(playerid, 0);
+                    SetPlayerPos(playerid, gFactionSpots[f][fdX], gFactionSpots[f][fdY], gFactionSpots[f][fdZ]);
+                    SendClientMessage(playerid, 0x38BDF8FF, "[LOKASI] Kamu keluar ke exterior.");
+                    return 1;
+                }
+            }
+        }
+    }
+    return 1;
+}
+
 public OnGameModeInit()
 {
     SetGameModeText("Xyron RP CEF MySQL v" SERVER_VERSION);
@@ -1779,9 +2327,9 @@ public OnGameModeInit()
         CreatePickup(mdl, 1, gShopLocations[si][shX], gShopLocations[si][shY], gShopLocations[si][shZ], 0);
         new slbl[96];
         if (gShopLocations[si][shElec])
-            format(slbl, sizeof(slbl), "{38BDF8}[TOKO ELEKTRONIK]\n{FFFFFF}%s\n{AAAAAA}Ketik /elektronik", gShopLocations[si][shName]);
+            format(slbl, sizeof(slbl), "{38BDF8}[TOKO ELEKTRONIK]\n{FFFFFF}%s\n{AAAAAA}Tekan Y / /elektronik", gShopLocations[si][shName]);
         else
-            format(slbl, sizeof(slbl), "{22C55E}[TOKO 24/7]\n{FFFFFF}%s\n{AAAAAA}Ketik /toko", gShopLocations[si][shName]);
+            format(slbl, sizeof(slbl), "{22C55E}[TOKO 24/7]\n{FFFFFF}%s\n{AAAAAA}Tekan Y / /toko", gShopLocations[si][shName]);
         Create3DTextLabel(slbl, 0xFFFFFFFF, gShopLocations[si][shX], gShopLocations[si][shY], gShopLocations[si][shZ] + 0.65, 18.0, 0, false);
     }
 
@@ -1801,8 +2349,27 @@ public OnGameModeInit()
     // Koneksi MySQL dengan parser mysql.ini aman (support karakter '=' di dalam password)
     gDB = ConnectMySqlSafe("mysql.ini");
 
+    LoadTokoGadgetMapping();
+    for (new f = 0; f < sizeof(gFactionSpots); f++)
+    {
+        CreatePickup(1275, 1, gFactionSpots[f][fdX], gFactionSpots[f][fdY], gFactionSpots[f][fdZ], 0);
+        new flbl[128];
+        format(flbl, sizeof(flbl), "{38BDF8}[%s]\n{FFFFFF}Tekan {FACC15}Y{FFFFFF} Masuk | /duty", gFactionSpots[f][fdName]);
+        Create3DTextLabel(flbl, 0xFFFFFFFF, gFactionSpots[f][fdX], gFactionSpots[f][fdY], gFactionSpots[f][fdZ] + 0.75, 18.0, 0, false);
+    }
+    if (gDB != MYSQL_INVALID_HANDLE && mysql_errno(gDB) == 0)
+    {
+        mysql_tquery(gDB, "SELECT `x`,`y`,`z`,`rz` FROM `dynamic_atms` LIMIT 30", "OnAtmsLoaded");
+    }
+    else
+    {
+        SeedDefaultAtms();
+    }
     gHudTimer = SetTimer("SyncAllPlayersHud", 3000, true);
     gNeedsTimer = SetTimer("DecayAllPlayersNeeds", 60000, true);
+    gDataSaveTimer = SetTimer("SaveDirtyDataQuota", 30000, true);
+    gCallTimer = SetTimer("ProcessActiveCalls", 1000, true);
+    gSalaryTimer = SetTimer("PayFactionSalaries", 900000, true);
     return 1;
 }
 
@@ -1810,6 +2377,9 @@ public OnGameModeExit()
 {
     if (gHudTimer != -1) KillTimer(gHudTimer);
     if (gNeedsTimer != -1) KillTimer(gNeedsTimer);
+    if (gDataSaveTimer != -1) KillTimer(gDataSaveTimer);
+    if (gCallTimer != -1) KillTimer(gCallTimer);
+    if (gSalaryTimer != -1) KillTimer(gSalaryTimer);
     for (new i = 0; i < MAX_PLAYERS; i++)
     {
         if (IsPlayerConnected(i) && PlayerData[i][pLoggedIn]) SaveAccount(i);
@@ -2026,6 +2596,7 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                     }
                     else if (gx != 0.0 || gy != 0.0)
                     {
+                        if (!UseData(playerid, gDataCost[COST_GPS_OPEN], "gps")) return 1;
                         PlayerData[playerid][pGpsActive] = true;
                         SetPlayerCheckpoint(playerid, gx, gy, gz, 5.0);
                         SyncPlayerGpsCef(playerid, true, gx, gy, gz, glbl);
@@ -2034,7 +2605,7 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                         SendClientMessage(playerid, 0xFACC15FF, msg);
                     }
                 }
-                case EV_BANK_DATA: SyncPlayerBankCef(playerid);
+                case EV_BANK_DATA: { if (UseData(playerid, gDataCost[COST_BANK_OPEN], "bank")) SyncPlayerBankCef(playerid); }
                 case EV_BANK_ACTION:
                 {
                     new Node:node, act[16], amt = 0, target = INVALID_PLAYER_ID;
@@ -2045,6 +2616,7 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                         JSON_GetInt(node, "to", target);
                         JSON_Cleanup(node);
                     }
+                    if (!UseData(playerid, gDataCost[COST_BANK_ACTION], "bank")) return 1;
                     if (amt <= 0)
                     {
                         SendClientMessage(playerid, 0xEF4444FF, "[BANK] Nominal harus lebih dari 0.");
@@ -2133,6 +2705,7 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                         JSON_GetString(node, "note", note, sizeof(note));
                         JSON_Cleanup(node);
                     }
+                    if (!UseData(playerid, gDataCost[COST_GOJEK_ORDER], "gojek")) return 1;
                     new Float:px, Float:py, Float:pz;
                     GetPlayerPos(playerid, px, py, pz);
                     pTaxiOrdering[playerid] = true;
@@ -2234,7 +2807,7 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                     BroadcastTaxiDrivers();
                     SyncTaxiStateCef(playerid);
                 }
-                case EV_TWT_FEED: SyncTwitFeedCef(playerid);
+                case EV_TWT_FEED: { if (UseData(playerid, gDataCost[COST_X_REFRESH], "x")) SyncTwitFeedCef(playerid); }
                 case EV_TWT_POST:
                 {
                     new Node:node, act[16], twtTxt[120], tid = -1;
@@ -2256,6 +2829,9 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                     }
                     else if (strlen(twtTxt) > 0)
                     {
+                        new bool:hasPhoto = (strfind(json, "\"photo\":true") != -1);
+                        new costX = hasPhoto ? gDataCost[COST_X_PHOTO] : gDataCost[COST_X_POST];
+                        if (!UseData(playerid, costX, "x")) return 1;
                         new name[MAX_PLAYER_NAME], msg[160];
                         GetPlayerName(playerid, name, sizeof(name));
                         if (gTwitCount >= MAX_TWT_POSTS)
@@ -2330,14 +2906,54 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                 }
                 case EV_SHOP_BUY:
                 {
-                    new Node:node, itemType = 0, qty = 1, mode[16];
-                    mode[0] = EOS;
+                    new Node:node, itemType = 0, qty = 1, mode[16], kind[16], packId[24];
+                    mode[0] = EOS; kind[0] = EOS; packId[0] = EOS;
                     if (JSON_Parse(json, node) == 0)
                     {
                         JSON_GetInt(node, "t", itemType);
                         JSON_GetInt(node, "q", qty);
                         JSON_GetString(node, "mode", mode, sizeof(mode));
+                        JSON_GetString(node, "kind", kind, sizeof(kind));
+                        JSON_GetString(node, "packId", packId, sizeof(packId));
                         JSON_Cleanup(node);
+                    }
+                    if (!strcmp(kind, "data", true))
+                    {
+                        if (!IsPlayerNearElecShop(playerid))
+                        {
+                            SendClientMessage(playerid, 0xEF4444FF, "[TOKO] Kamu harus berada di Tech Zone (Toko Elektronik) untuk membeli paket data!");
+                            return 1;
+                        }
+                        new found = -1;
+                        for (new p = 0; p < sizeof(gDataPacks); p++)
+                        {
+                            if (!strcmp(gDataPacks[p][dpId], packId, true)) { found = p; break; }
+                        }
+                        if (found == -1)
+                        {
+                            SendClientMessage(playerid, 0xEF4444FF, "[TOKO] Paket data tidak valid.");
+                        }
+                        else if (PlayerData[playerid][pMoney] < gDataPacks[found][dpPrice])
+                        {
+                            SendClientMessage(playerid, 0xEF4444FF, "[TOKO] Uang tunai tidak cukup untuk membeli paket data!");
+                        }
+                        else
+                        {
+                            GivePlayerCash(playerid, -gDataPacks[found][dpPrice]);
+                            PlayerData[playerid][pDataKB] += gDataPacks[found][dpKb];
+                            if (PlayerData[playerid][pDataKB] > PlayerData[playerid][pDataMaxKB])
+                                PlayerData[playerid][pDataMaxKB] = PlayerData[playerid][pDataKB];
+                            PlayerData[playerid][pWarnedLowData] = false;
+                            PlayerData[playerid][pDataDirty] = true;
+                            AddBankHistory(playerid, gDataPacks[found][dpName], -gDataPacks[found][dpPrice]);
+                            new msg[128];
+                            format(msg, sizeof(msg), "[TOKO] Berhasil membeli %s seharga Rp %d!", gDataPacks[found][dpName], gDataPacks[found][dpPrice]);
+                            SendClientMessage(playerid, 0x22C55EFF, msg);
+                            SyncPlayerHud(playerid);
+                            SyncPlayerDataCef(playerid);
+                        }
+                        OpenShopUi(playerid, true);
+                        return 1;
                     }
                     if (qty <= 0) qty = 1;
                     if (qty > 20) qty = 20;
@@ -2383,6 +2999,138 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                         SyncPlayerInventoryCef(playerid);
                         SyncNearbyPlayersCef(playerid);
                     }
+                    SyncPlayerDataCef(playerid);
+                    SyncPlayerFactionCef(playerid);
+                }
+                case EV_DATA_SYNC: SyncPlayerDataCef(playerid);
+                case EV_DATA_WIFI:
+                {
+                    new Node:node, bool:en = false;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetBool(node, "enabled", en);
+                        JSON_Cleanup(node);
+                    }
+                    PlayerData[playerid][pWifiEnabled] = en;
+                    SyncPlayerDataCef(playerid);
+                    SendClientMessage(playerid, 0x38BDF8FF, IsPlayerOnValidWifi(playerid) ? "[WIFI] Terhubung ke WiFi (kuota gratis)." : (en ? "[WIFI] Di luar jangkauan WiFi properti." : "[WIFI] WiFi dimatikan."));
+                }
+                case EV_DATA_TICK:
+                {
+                    new Node:node, app[16], qual[16];
+                    app[0] = EOS; qual[0] = EOS;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetString(node, "app", app, sizeof(app));
+                        JSON_GetString(node, "quality", qual, sizeof(qual));
+                        JSON_Cleanup(node);
+                    }
+                    new nowT = gettime();
+                    new elapsed = nowT - PlayerData[playerid][pDataLastTick];
+                    if (PlayerData[playerid][pDataLastTick] == 0) elapsed = 15;
+                    if (elapsed < 5) return 1; // Anti-cheat: abaikan spam tick terlalu cepat
+                    if (elapsed > 30) elapsed = 30;
+                    PlayerData[playerid][pDataLastTick] = nowT;
+                    new kbCost = 0;
+                    if (!strcmp(app, "yt", true) || !strcmp(app, "youtube", true))
+                    {
+                        new perMin = gDataCost[COST_YT_360_MIN];
+                        if (!strcmp(qual, "tiny", true) || !strcmp(qual, "144p", true)) perMin = gDataCost[COST_YT_144_MIN];
+                        else if (!strcmp(qual, "small", true) || !strcmp(qual, "240p", true) || !strcmp(qual, "medium", true) || !strcmp(qual, "360p", true)) perMin = gDataCost[COST_YT_360_MIN];
+                        else if (!strcmp(qual, "hd720", true) || !strcmp(qual, "large", true) || !strcmp(qual, "720p", true)) perMin = gDataCost[COST_YT_720_MIN];
+                        else if (!strcmp(qual, "hd1080", true) || !strcmp(qual, "1080p", true)) perMin = gDataCost[COST_YT_1080_MIN];
+                        kbCost = (perMin * elapsed) / 60;
+                    }
+                    else if (!strcmp(app, "gps", true))
+                    {
+                        kbCost = (gDataCost[COST_GPS_NAV_MIN] * elapsed) / 60;
+                    }
+                    else if (!strcmp(app, "gojek", true))
+                    {
+                        kbCost = (gDataCost[COST_GOJEK_TRACK_MIN] * elapsed) / 60;
+                    }
+                    if (kbCost > 0) UseData(playerid, kbCost, app);
+                }
+                case EV_CALL_ACTION:
+                {
+                    new Node:node, act[16], tid = -1;
+                    act[0] = EOS;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetString(node, "action", act, sizeof(act));
+                        JSON_GetInt(node, "targetId", tid);
+                        JSON_Cleanup(node);
+                    }
+                    if (!strcmp(act, "end", true))
+                    {
+                        new peer = PlayerData[playerid][pCallTarget];
+                        PlayerData[playerid][pCallTarget] = INVALID_PLAYER_ID;
+                        PlayerData[playerid][pCallIsVideo] = false;
+                        PlayerData[playerid][pActiveCallSec] = 0;
+                        if (peer >= 0 && peer < MAX_PLAYERS && IsPlayerConnected(peer))
+                        {
+                            PlayerData[peer][pCallTarget] = INVALID_PLAYER_ID;
+                            PlayerData[peer][pCallIsVideo] = false;
+                            PlayerData[peer][pActiveCallSec] = 0;
+                            SendApkCefPacket(peer, EV_CALL_ACTION, "{"action":"ended"}");
+                        }
+                    }
+                    else if (!strcmp(act, "start", true) || !strcmp(act, "video", true))
+                    {
+                        new bool:isVc = !strcmp(act, "video", true);
+                        new initCost = isVc ? gDataCost[COST_VC_SEC] : gDataCost[COST_CALL_SEC];
+                        if (!UseData(playerid, initCost, isVc ? "vc" : "call")) return 1;
+                        PlayerData[playerid][pCallIsVideo] = isVc;
+                        PlayerData[playerid][pActiveCallSec] = 1;
+                        if (tid >= 0 && tid < MAX_PLAYERS && tid != playerid && IsPlayerConnected(tid))
+                        {
+                            PlayerData[playerid][pCallTarget] = tid;
+                            PlayerData[tid][pCallTarget] = playerid;
+                        }
+                    }
+                }
+                case EV_CHAT_SEND:
+                {
+                    new Node:node, app[12], bool:photo = false, bool:ytLoad = false, bool:gpsSearch = false, vnSec = 0;
+                    app[0] = EOS;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetString(node, "app", app, sizeof(app));
+                        JSON_GetBool(node, "photo", photo);
+                        JSON_GetBool(node, "ytLoad", ytLoad);
+                        JSON_GetBool(node, "gpsSearch", gpsSearch);
+                        JSON_GetInt(node, "vnSec", vnSec);
+                        JSON_Cleanup(node);
+                    }
+                    if (ytLoad) { UseData(playerid, gDataCost[COST_YT_LOAD], "yt"); return 1; }
+                    if (gpsSearch) { UseData(playerid, gDataCost[COST_GPS_SEARCH], "gps"); return 1; }
+                    if (vnSec > 0) { if (vnSec > 60) vnSec = 60; UseData(playerid, vnSec * gDataCost[COST_VOICENOTE_SEC], app[0] ? app : "wa"); return 1; }
+                    UseData(playerid, photo ? gDataCost[COST_SEND_PHOTO] : gDataCost[COST_CHAT_TEXT], app[0] ? app : "wa");
+                }
+                case EV_GOJEK_ACTION:
+                {
+                    new Node:node, mode[12], note[64], item[40];
+                    mode[0] = EOS; note[0] = EOS; item[0] = EOS;
+                    if (JSON_Parse(json, node) == 0)
+                    {
+                        JSON_GetString(node, "mode", mode, sizeof(mode));
+                        JSON_GetString(node, "note", note, sizeof(note));
+                        JSON_GetString(node, "item", item, sizeof(item));
+                        JSON_Cleanup(node);
+                    }
+                    if (!UseData(playerid, gDataCost[COST_GOJEK_ORDER], "gojek")) return 1;
+                    new Float:px, Float:py, Float:pz;
+                    GetPlayerPos(playerid, px, py, pz);
+                    pTaxiOrdering[playerid] = true;
+                    pTaxiDriver[playerid] = -1;
+                    pTaxiOrderX[playerid] = px; pTaxiOrderY[playerid] = py; pTaxiOrderZ[playerid] = pz;
+                    format(pTaxiMode[playerid], 12, "%s", mode[0] ? mode : "goride");
+                    format(pTaxiItem[playerid], 40, "%s", item);
+                    format(pTaxiNote[playerid], 64, "[%s] %s%s%s", pTaxiMode[playerid], item, item[0] ? " - " : "", note[0] ? note : "Lokasi saat ini");
+                    for (new d = 0; d < MAX_PLAYERS; d++) pTaxiRejected[d][playerid] = false;
+                    BroadcastTaxiDrivers();
+                    SyncTaxiStateCef(playerid);
+                    SendClientMessage(playerid, 0x22C55EFF, "[GOJEK] Pesanan dikirim! Menunggu driver menerima...");
                 }
                 case EV_INV_USE:
                 {
@@ -3330,6 +4078,171 @@ public OnPlayerCommandText(playerid, cmdtext[])
     }
     if (!strcmp(cmd, "/weather", true)) { SetWeather(strval(params)); return 1; }
     if (!strcmp(cmd, "/time", true))    { SetWorldTime(strval(params)); return 1; }
-
+    if (!strcmp(cmd, "/kuota", true))
+    {
+        new msg[128];
+        format(msg, sizeof(msg), "[KUOTA] Sisa: %d KB (%.1f MB) | WiFi: %s", PlayerData[playerid][pDataKB], float(PlayerData[playerid][pDataKB]) / 1024.0, IsPlayerOnValidWifi(playerid) ? "Aktif" : "Nonaktif");
+        SendClientMessage(playerid, 0x38BDF8FF, msg);
+        SyncPlayerDataCef(playerid);
+        return 1;
+    }
+    if (!strcmp(cmd, "/atm", true))
+    {
+        new atmId = FindNearestAtm(playerid, 4.0);
+        if (atmId == -1) return SendClientMessage(playerid, 0xEF4444FF, "[ATM] Kamu harus berada di dekat mesin ATM!");
+        if (!UseData(playerid, gDataCost[COST_BANK_OPEN], "bank")) return 1;
+        SyncPlayerBankCef(playerid);
+        SendOpenUi(playerid, "bank");
+        return 1;
+    }
+    if (!strcmp(cmd, "/duty", true))
+    {
+        if (PlayerData[playerid][pFaction] == FACTION_NONE) return SendClientMessage(playerid, 0xEF4444FF, "[FRAKSI] Kamu belum tergabung di fraksi manapun.");
+        PlayerData[playerid][pFactionDuty] = !PlayerData[playerid][pFactionDuty];
+        if (PlayerData[playerid][pFaction] == FACTION_GOJEK) pTaxiDuty[playerid] = PlayerData[playerid][pFactionDuty];
+        SyncPlayerFactionCef(playerid);
+        new msg[112];
+        format(msg, sizeof(msg), "[FRAKSI] %s sekarang %s.", gFactionNames[PlayerData[playerid][pFaction]], PlayerData[playerid][pFactionDuty] ? "ON-DUTY" : "OFF-DUTY");
+        SendClientMessage(playerid, PlayerData[playerid][pFactionDuty] ? 0x22C55EFF : 0xF59E0BFF, msg);
+        return 1;
+    }
+    if (!strcmp(cmd, "/f", true))
+    {
+        if (PlayerData[playerid][pFaction] == FACTION_NONE) return SendClientMessage(playerid, 0xEF4444FF, "[FRAKSI] Kamu belum punya fraksi.");
+        if (!strlen(params)) return SendClientMessage(playerid, 0xEF4444FF, "[FRAKSI] Gunakan: /f [pesan]");
+        new name[MAX_PLAYER_NAME], msg[160];
+        GetPlayerName(playerid, name, sizeof(name));
+        format(msg, sizeof(msg), "[%s | R%d] %s: %s", gFactionNames[PlayerData[playerid][pFaction]], PlayerData[playerid][pFactionRank], name, params);
+        for (new i = 0; i < MAX_PLAYERS; i++)
+        {
+            if (IsPlayerConnected(i) && PlayerData[i][pFaction] == PlayerData[playerid][pFaction])
+                SendClientMessage(i, 0x60A5FAFF, msg);
+        }
+        return 1;
+    }
+    if (!strcmp(cmd, "/gov", true))
+    {
+        if (PlayerData[playerid][pFaction] != FACTION_GOV && PlayerData[playerid][pAdminLevel] <= 0)
+            return SendClientMessage(playerid, 0xEF4444FF, "[PEMKOT] Khusus Pemerintah / Admin.");
+        if (!strlen(params)) return SendClientMessage(playerid, 0xEF4444FF, "[PEMKOT] Gunakan: /gov [pengumuman]");
+        new msg[160];
+        format(msg, sizeof(msg), "[PEMERINTAH] %s", params);
+        SendClientMessageToAll(0xFACC15FF, msg);
+        return 1;
+    }
+    if (!strcmp(cmd, "/ahelp", true))
+    {
+        SendClientMessage(playerid, 0x38BDF8FF, "[ADMIN] /aduty /a /goto /gethere /sethp /setarmor /givemoney /setdata");
+        SendClientMessage(playerid, 0x38BDF8FF, "[ADMIN] /veh /destroyveh /respawnallveh /setfaction /createatm /deleteatm /kick");
+        return 1;
+    }
+    if (!strcmp(cmd, "/aduty", true))
+    {
+        if (PlayerData[playerid][pAdminLevel] <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Kamu bukan admin.");
+        PlayerData[playerid][pAdminDuty] = !PlayerData[playerid][pAdminDuty];
+        SetPlayerColor(playerid, PlayerData[playerid][pAdminDuty] ? 0xEF4444FF : 0xFFFFFFFF);
+        SendClientMessage(playerid, PlayerData[playerid][pAdminDuty] ? 0x22C55EFF : 0x94A3B8FF, PlayerData[playerid][pAdminDuty] ? "[ADMIN] Admin Duty AKTIF." : "[ADMIN] Admin Duty NONAKTIF.");
+        return 1;
+    }
+    if (!strcmp(cmd, "/a", true))
+    {
+        if (PlayerData[playerid][pAdminLevel] <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Kamu bukan admin.");
+        new name[MAX_PLAYER_NAME], msg[160];
+        GetPlayerName(playerid, name, sizeof(name));
+        format(msg, sizeof(msg), "[ADMIN Lv%d] %s: %s", PlayerData[playerid][pAdminLevel], name, params);
+        for (new i = 0; i < MAX_PLAYERS; i++)
+            if (IsPlayerConnected(i) && PlayerData[i][pAdminLevel] > 0) SendClientMessage(i, 0xFB7185FF, msg);
+        return 1;
+    }
+    if (!strcmp(cmd, "/setfaction", true))
+    {
+        if (PlayerData[playerid][pAdminLevel] <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Khusus Admin.");
+        new tid = 0, fid = 0, rnk = 1;
+        new spA = strfind(params, " ");
+        if (spA <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Gunakan: /setfaction [id] [0-5] [rank]");
+        new s1[8], s2[8], s3[8];
+        strmid(s1, params, 0, spA, sizeof(s1));
+        new rest[32];
+        strmid(rest, params, spA + 1, strlen(params), sizeof(rest));
+        new spB = strfind(rest, " ");
+        if (spB > 0) { strmid(s2, rest, 0, spB, sizeof(s2)); strmid(s3, rest, spB + 1, strlen(rest), sizeof(s3)); rnk = strval(s3); }
+        else { format(s2, sizeof(s2), "%s", rest); }
+        tid = strval(s1); fid = strval(s2);
+        if (!IsPlayerConnected(tid) || fid < 0 || fid >= sizeof(gFactionNames)) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] ID/Fraksi tidak valid (0=Warga 1=Polisi 2=EMS 3=Gov 4=Pedagang 5=Gojek).");
+        PlayerData[tid][pFaction] = fid;
+        PlayerData[tid][pFactionRank] = rnk;
+        SyncPlayerFactionCef(tid);
+        SendClientMessage(playerid, 0x22C55EFF, "[ADMIN] Fraksi pemain diperbarui.");
+        SendClientMessage(tid, 0x38BDF8FF, "[FRAKSI] Fraksi kamu telah diperbarui oleh Admin.");
+        return 1;
+    }
+    if (!strcmp(cmd, "/setdata", true))
+    {
+        if (PlayerData[playerid][pAdminLevel] <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Khusus Admin.");
+        new spA = strfind(params, " ");
+        if (spA <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Gunakan: /setdata [id] [kb]");
+        new s1[8], s2[16];
+        strmid(s1, params, 0, spA, sizeof(s1));
+        strmid(s2, params, spA + 1, strlen(params), sizeof(s2));
+        new tid = strval(s1), kb = strval(s2);
+        if (!IsPlayerConnected(tid) || kb < 0) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] ID atau KB tidak valid.");
+        PlayerData[tid][pDataKB] = kb;
+        if (kb > PlayerData[tid][pDataMaxKB]) PlayerData[tid][pDataMaxKB] = kb;
+        PlayerData[tid][pDataDirty] = true;
+        PlayerData[tid][pWarnedLowData] = false;
+        SyncPlayerDataCef(tid);
+        SendClientMessage(playerid, 0x22C55EFF, "[ADMIN] Kuota data pemain diperbarui.");
+        return 1;
+    }
+    if (!strcmp(cmd, "/createatm", true))
+    {
+        if (PlayerData[playerid][pAdminLevel] <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Khusus Admin.");
+        new slot = -1;
+        for (new i = 0; i < MAX_ATMS; i++) if (!gAtms[i][atmActive]) { slot = i; break; }
+        if (slot == -1) return SendClientMessage(playerid, 0xEF4444FF, "[ATM] Slot ATM penuh.");
+        new Float:ax, Float:ay, Float:az, Float:aa;
+        GetPlayerPos(playerid, ax, ay, az);
+        GetPlayerFacingAngle(playerid, aa);
+        CreateAtmEntity(slot, ax, ay, az, aa);
+        if (gDB != MYSQL_INVALID_HANDLE && mysql_errno(gDB) == 0)
+        {
+            new q[160];
+            mysql_format(gDB, q, sizeof(q), "INSERT INTO `dynamic_atms` (`x`,`y`,`z`,`rz`) VALUES (%f,%f,%f,%f)", ax, ay, az, aa);
+            mysql_tquery(gDB, q, "OnAtmCreated", "i", slot);
+        }
+        SendClientMessage(playerid, 0x22C55EFF, "[ATM] Dynamic ATM baru berhasil dibuat!");
+        return 1;
+    }
+    if (!strcmp(cmd, "/deleteatm", true))
+    {
+        if (PlayerData[playerid][pAdminLevel] <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Khusus Admin.");
+        new atmId = FindNearestAtm(playerid, 5.0);
+        if (atmId == -1) return SendClientMessage(playerid, 0xEF4444FF, "[ATM] Tidak ada ATM di dekatmu.");
+        gAtms[atmId][atmActive] = false;
+        DestroyObject(gAtms[atmId][atmObjId]);
+        Delete3DTextLabel(gAtms[atmId][atmLabel]);
+        SendClientMessage(playerid, 0xF59E0BFF, "[ATM] ATM berhasil dihapus.");
+        return 1;
+    }
+    if (!strcmp(cmd, "/goto", true))
+    {
+        if (PlayerData[playerid][pAdminLevel] <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Khusus Admin.");
+        new tid = strval(params);
+        if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] ID tidak valid.");
+        new Float:tx, Float:ty, Float:tz;
+        GetPlayerPos(tid, tx, ty, tz);
+        SetPlayerPos(playerid, tx + 1.5, ty, tz);
+        return 1;
+    }
+    if (!strcmp(cmd, "/gethere", true))
+    {
+        if (PlayerData[playerid][pAdminLevel] <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Khusus Admin.");
+        new tid = strval(params);
+        if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] ID tidak valid.");
+        new Float:tx, Float:ty, Float:tz;
+        GetPlayerPos(playerid, tx, ty, tz);
+        SetPlayerPos(tid, tx + 1.5, ty, tz);
+        return 1;
+    }
     return 0;
 }
