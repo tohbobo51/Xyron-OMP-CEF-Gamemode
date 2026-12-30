@@ -1103,10 +1103,14 @@ stock SaveAccount(playerid)
     if (!PlayerData[playerid][pLoggedIn] || PlayerData[playerid][pDbId] <= 0) return;
     if (gDB == MYSQL_INVALID_HANDLE || mysql_errno(gDB) != 0) return;
 
-    if (IsPlayerConnected(playerid) && GetPlayerState(playerid) != PLAYER_STATE_NONE)
+    if (IsPlayerConnected(playerid))
     {
-        GetPlayerPos(playerid, PlayerData[playerid][pPosX], PlayerData[playerid][pPosY], PlayerData[playerid][pPosZ]);
-        GetPlayerFacingAngle(playerid, PlayerData[playerid][pPosA]);
+        new pstate = GetPlayerState(playerid);
+        if (pstate == PLAYER_STATE_ONFOOT || pstate == PLAYER_STATE_DRIVER || pstate == PLAYER_STATE_PASSENGER)
+        {
+            GetPlayerPos(playerid, PlayerData[playerid][pPosX], PlayerData[playerid][pPosY], PlayerData[playerid][pPosZ]);
+            GetPlayerFacingAngle(playerid, PlayerData[playerid][pPosA]);
+        }
     }
 
     new q[512];
@@ -1170,12 +1174,45 @@ stock SetLoginCamera(playerid)
     SetPlayerCameraLookAt(playerid, DEFAULT_SPAWN_X, DEFAULT_SPAWN_Y, DEFAULT_SPAWN_Z + 1.0);
 }
 
+forward OnPostSpawnUnfreeze(playerid, clearAnim);
+public OnPostSpawnUnfreeze(playerid, clearAnim)
+{
+    if (!IsPlayerConnected(playerid) || !PlayerData[playerid][pLoggedIn]) return 1;
+    if (GetPlayerState(playerid) == PLAYER_STATE_SPECTATING)
+    {
+        SetSpawnInfo(playerid, 0, PlayerData[playerid][pSkin], PlayerData[playerid][pPosX], PlayerData[playerid][pPosY], PlayerData[playerid][pPosZ], PlayerData[playerid][pPosA], WEAPON_FIST, 0, WEAPON_FIST, 0, WEAPON_FIST, 0);
+        TogglePlayerSpectating(playerid, false);
+        return 1;
+    }
+    if (clearAnim)
+    {
+        ClearAnimations(playerid);
+    }
+    SetCameraBehindPlayer(playerid);
+    TogglePlayerControllable(playerid, !PlayerData[playerid][pHandcuffed]);
+    return 1;
+}
+
+stock IsBadAirportRoofPos(Float:x, Float:y, Float:z)
+{
+    if (z < -5.0 || z > 200.0) return 1;
+    if (x >= 1600.0 && x <= 1720.0 && y >= -2300.0 && y <= -2180.0 && z > 18.0) return 1;
+    return 0;
+}
+
 stock FinishPlayerSpawn(playerid)
 {
+    if (IsBadAirportRoofPos(PlayerData[playerid][pPosX], PlayerData[playerid][pPosY], PlayerData[playerid][pPosZ]))
+    {
+        PlayerData[playerid][pPosX] = DEFAULT_SPAWN_X;
+        PlayerData[playerid][pPosY] = DEFAULT_SPAWN_Y;
+        PlayerData[playerid][pPosZ] = DEFAULT_SPAWN_Z;
+        PlayerData[playerid][pPosA] = DEFAULT_SPAWN_A;
+    }
+    SetPlayerInterior(playerid, 0);
+    SetPlayerVirtualWorld(playerid, 0);
     if (CefIsPlayerHasLibrary(playerid)) CefInitBrowser(playerid, CEF_HUD_URL);
-    SetSpawnInfo(playerid, 0, PlayerData[playerid][pSkin],
-                 PlayerData[playerid][pPosX], PlayerData[playerid][pPosY], PlayerData[playerid][pPosZ],
-                 PlayerData[playerid][pPosA], WEAPON_FIST, 0, WEAPON_FIST, 0, WEAPON_FIST, 0);
+    SetSpawnInfo(playerid, 0, PlayerData[playerid][pSkin], PlayerData[playerid][pPosX], PlayerData[playerid][pPosY], PlayerData[playerid][pPosZ], PlayerData[playerid][pPosA], WEAPON_FIST, 0, WEAPON_FIST, 0, WEAPON_FIST, 0);
     if (GetPlayerState(playerid) == PLAYER_STATE_SPECTATING)
     {
         TogglePlayerSpectating(playerid, false);
@@ -1184,7 +1221,8 @@ stock FinishPlayerSpawn(playerid)
     {
         SpawnPlayer(playerid);
     }
-    TogglePlayerControllable(playerid, true);
+    SetTimerEx("OnPostSpawnUnfreeze", 450, false, "ii", playerid, 1);
+    SetTimerEx("OnPostSpawnUnfreeze", 1200, false, "ii", playerid, 0);
 }
 
 public OnAccountCheck(playerid)
@@ -1217,6 +1255,14 @@ public OnAccountCreated(playerid)
 {
     if (!IsPlayerConnected(playerid)) return 1;
     PlayerData[playerid][pDbId] = cache_insert_id();
+    if (IsBadAirportRoofPos(PlayerData[playerid][pPosX], PlayerData[playerid][pPosY], PlayerData[playerid][pPosZ]))
+    {
+        PlayerData[playerid][pPosX] = DEFAULT_SPAWN_X;
+        PlayerData[playerid][pPosY] = DEFAULT_SPAWN_Y;
+        PlayerData[playerid][pPosZ] = DEFAULT_SPAWN_Z;
+        PlayerData[playerid][pPosA] = DEFAULT_SPAWN_A;
+    }
+
     PlayerData[playerid][pLoggedIn] = true;
     PlayerData[playerid][pRegistered] = true;
 
@@ -1885,12 +1931,18 @@ public OnPlayerSpawn(playerid)
 {
     SetPlayerInterior(playerid, 0);
     SetPlayerVirtualWorld(playerid, 0);
-    SetPlayerSkin(playerid, PlayerData[playerid][pSkin]);
+    if (GetPlayerSkin(playerid) != PlayerData[playerid][pSkin])
+    {
+        SetPlayerSkin(playerid, PlayerData[playerid][pSkin]);
+    }
     ResetPlayerMoney(playerid);
     GivePlayerMoney(playerid, PlayerData[playerid][pMoney]);
     SetPlayerScore(playerid, PlayerData[playerid][pScore]);
-    TogglePlayerControllable(playerid, true);
+    ClearAnimations(playerid);
+    TogglePlayerControllable(playerid, !PlayerData[playerid][pHandcuffed]);
     SetCameraBehindPlayer(playerid);
+    SetTimerEx("OnPostSpawnUnfreeze", 450, false, "ii", playerid, 1);
+    SetTimerEx("OnPostSpawnUnfreeze", 1200, false, "ii", playerid, 0);
     SyncPlayerHud(playerid);
     SyncPlayerInventoryCef(playerid);
     return 1;
@@ -2944,9 +2996,19 @@ public OnPlayerCommandText(playerid, cmdtext[])
         SendClientMessage(playerid, 0xA3E635FF, msg);
         return 1;
     }
-    if (!strcmp(cmd, "/unfreeze", true))
+    if (!strcmp(cmd, "/unfreeze", true) || !strcmp(cmd, "/stuck", true))
     {
-        TogglePlayerControllable(playerid, true);
+        new Float:ux, Float:uy, Float:uz;
+        GetPlayerPos(playerid, ux, uy, uz);
+        if (IsBadAirportRoofPos(ux, uy, uz))
+        {
+            SetPlayerInterior(playerid, 0);
+            SetPlayerVirtualWorld(playerid, 0);
+            SetPlayerPos(playerid, DEFAULT_SPAWN_X, DEFAULT_SPAWN_Y, DEFAULT_SPAWN_Z);
+            SetPlayerFacingAngle(playerid, DEFAULT_SPAWN_A);
+        }
+        ClearAnimations(playerid);
+        TogglePlayerControllable(playerid, !PlayerData[playerid][pHandcuffed]);
         SetCameraBehindPlayer(playerid);
         SendClientMessage(playerid, 0x22C55EFF, "[AKUN] Kontrol pemain di-refresh.");
         return 1;
