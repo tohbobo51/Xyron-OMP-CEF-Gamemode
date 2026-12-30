@@ -74,6 +74,7 @@ public SendAuthCefOpen(playerid, bool:exists, const ucpName[], const errMsg[])
         gMinApkVersion,
         escE);
     SendApkCefPacket(playerid, EV_AUTH_OPEN, json);
+    SendOpenUi(playerid, "auth");
 }
 
 stock SendAuthCefResult(playerid, bool:ok, const msg[])
