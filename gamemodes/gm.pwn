@@ -450,6 +450,10 @@ new gDataSaveTimer = -1;
 new gCallTimer = -1;
 new gSalaryTimer = -1;
 
+// ======================== MODULAR #INCLUDE SUBSYSTEMS ========================
+#include "modules/config_ext.inc"
+
+
 new gTwitCount = 0;
 new gTwitId[MAX_TWT_POSTS];
 new gTwitNextId = 1;
@@ -875,10 +879,13 @@ stock SyncPlayerPhoneCef(playerid)
     GetPlayerName(playerid, name, sizeof(name));
     EscapeJsonSafe(name, escName, sizeof(escName));
     format(json, sizeof(json),
-           "{\"name\":\"%s\",\"phone\":\"%s\",\"cash\":%d,\"bank\":%d,\"duty\":%s}",
+           "{\"name\":\"%s\",\"phone\":\"%s\",\"cash\":%d,\"bank\":%d,\"duty\":%s,\"serverTs\":%d,\"wibHour\":%d,\"wibMin\":%d,\"faction\":%d,\"icName\":\"%s\",\"sim\":%s}",
            escName, PlayerData[playerid][pPhoneNumber],
            PlayerData[playerid][pMoney], PlayerData[playerid][pBank],
-           pTaxiDuty[playerid] ? "true" : "false");
+           pTaxiDuty[playerid] ? "true" : "false",
+           (gettime() + WIB_OFFSET_SECONDS), (((gettime() + WIB_OFFSET_SECONDS) / 3600) % 24), (((gettime() + WIB_OFFSET_SECONDS) / 60) % 60),
+           PlayerData[playerid][pFaction], pIcName[playerid],
+           (pHasSim[playerid] && pSimExpireTs[playerid] > gettime()) ? "true" : "false");
     SendApkCefPacket(playerid, EV_PHONE_SYNC, json);
 }
 
@@ -1132,6 +1139,7 @@ stock InitDatabaseTables(MySQL:handle)
     mysql_tquery(handle, "CREATE TABLE IF NOT EXISTS `player_contacts` (`id` INT UNSIGNED NOT NULL AUTO_INCREMENT, `account_id` INT UNSIGNED NOT NULL, `name` VARCHAR(24) NOT NULL, `phone_number` VARCHAR(16) NOT NULL, PRIMARY KEY (`id`), KEY `idx_contacts_account` (`account_id`), CONSTRAINT `fk_contacts_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
     mysql_tquery(handle, "CREATE TABLE IF NOT EXISTS `player_invoices` (`id` INT UNSIGNED NOT NULL AUTO_INCREMENT, `account_id` INT UNSIGNED NOT NULL, `reason` VARCHAR(32) NOT NULL, `amount` INT UNSIGNED NOT NULL DEFAULT 0, `paid` TINYINT(1) NOT NULL DEFAULT 0, `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (`id`), KEY `idx_invoices_account` (`account_id`), CONSTRAINT `fk_invoices_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
     mysql_tquery(handle, "CREATE TABLE IF NOT EXISTS `phone_messages` (`id` INT UNSIGNED NOT NULL AUTO_INCREMENT, `sender_name` VARCHAR(24) NOT NULL, `sender_number` VARCHAR(16) NOT NULL, `target_number` VARCHAR(16) NOT NULL DEFAULT '', `channel` ENUM('sms','wa','iklan','twt') NOT NULL DEFAULT 'sms', `message` VARCHAR(160) NOT NULL, `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (`id`), KEY `idx_messages_channel` (`channel`), KEY `idx_messages_target` (`target_number`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+    InitDatabaseMigrations(handle);
     printf("[MYSQL] Inisialisasi struktur tabel database (IF NOT EXISTS) berhasil.");
 }
 
@@ -1465,6 +1473,7 @@ public OnAccountCheck(playerid)
         cache_get_value_name(0, "salt", PlayerData[playerid][pSalt], 17);
         format(msg, sizeof(msg),
             "{FFFFFF}Halo {FBBF24}%s{FFFFFF}!\nAkunmu terdaftar di MySQL. Masukkan password untuk masuk:", name);
+        SendAuthCefOpen(playerid, true, name, "");
         ShowPlayerDialog(playerid, DLG_LOGIN, DIALOG_STYLE_PASSWORD, "Login — Xyron RP", msg, "Masuk", "Keluar");
     }
     else
@@ -1472,6 +1481,7 @@ public OnAccountCheck(playerid)
         PlayerData[playerid][pRegistered] = false;
         format(msg, sizeof(msg),
             "{FFFFFF}Halo {FBBF24}%s{FFFFFF}!\nBuat password baru (min. 4 karakter) untuk mendaftar:", name);
+        SendAuthCefOpen(playerid, false, name, "");
         ShowPlayerDialog(playerid, DLG_REGISTER, DIALOG_STYLE_PASSWORD, "Daftar — Xyron RP", msg, "Daftar", "Keluar");
     }
     return 1;
@@ -1504,7 +1514,19 @@ public OnAccountCreated(playerid)
     mysql_tquery(gDB, q);
 
     SaveAccount(playerid);
+    cache_get_value_name(0, "ucp_name", pUcpName[playerid], 24);
+    cache_get_value_name(0, "ic_name", pIcName[playerid], 32);
+    cache_get_value_name(0, "dob", pDob[playerid], 16);
+    cache_get_value_name(0, "birthplace", pBirthplace[playerid], 32);
+    cache_get_value_name_int(0, "gender", pGender[playerid]);
+    new tmpSim; cache_get_value_name_int(0, "has_sim", tmpSim); pHasSim[playerid] = (tmpSim != 0);
+    cache_get_value_name_int(0, "sim_expire_ts", pSimExpireTs[playerid]);
+    cache_get_value_name_int(0, "jail_sec", pJailSec[playerid]);
+    mysql_format(gDB, q, sizeof(q), "SELECT `id`,`model`,`color1`,`color2`,`fuel`,`insured`,`pos_x`,`pos_y`,`pos_z`,`pos_a` FROM `player_vehicles` WHERE `account_id`=%d LIMIT 1", PlayerData[playerid][pDbId]);
+    mysql_tquery(gDB, q, "OnOwnedVehLoaded", "i", playerid);
     FinishPlayerSpawn(playerid);
+    SyncWorldCef(playerid);
+    SendBankAutoSms(playerid, "Selamat datang kembali! Cek saldo & riwayat lewat Bank Xyron.");
     SendClientMessage(playerid, 0x22C55EFF, "[AKUN] Pendaftaran berhasil & tersimpan di MySQL!");
     return 1;
 }
@@ -2128,17 +2150,12 @@ stock FindNearestAtm(playerid, Float:maxDist = 3.5)
 
 stock LoadTokoGadgetMapping()
 {
-    // Subset mapping Toko Gadget East LS (diadaptasi dari referensi ext_tokogadget.inc, <= 120 objek agar aman tanpa streamer)
-    CreateObject(19445, 2411.57, -1377.37, 24.21, 88.64, 522.84, 107.16);
-    CreateObject(19482, 2402.68, -1382.69, 27.06, -0.40, 1.30, -180.00);
-    CreateObject(19445, 2402.75, -1387.25, 28.34, 0.40, -1.30, 0.00);
-    CreateObject(19445, 2407.52, -1377.67, 28.37, 1.30, 0.40, -90.01);
-    CreateObject(19353, 2411.79, -1392.13, 25.11, 1.30, 0.40, -90.01);
-    CreateObject(19445, 2411.86, -1393.56, 25.00, 0.00, 0.00, 0.00);
-    CreateObject(19445, 2406.50, -1393.56, 25.00, 0.00, 0.00, 0.00);
-    CreateObject(19445, 2403.00, -1393.56, 25.00, 0.00, 0.00, 0.00);
-    CreateObject(19482, 2407.10, -1386.40, 27.20, 0.00, 0.00, 90.00);
-    CreateObject(1274,  2407.10, -1386.40, 24.10, 0.00, 0.00, 0.00);
+    // Mapping Toko Gadget East LS memakai 100% objek vanilla GTA SA (aman di Android tanpa samp.img!)
+    CreateObject(1274, 2407.10, -1386.40, 24.10, 0.00, 0.00, 0.00);   // Dollar storefront marker
+    CreateObject(1239, 2409.00, -1386.40, 24.10, 0.00, 0.00, 0.00);   // Info pickup marker
+    CreateObject(2165, 2406.50, -1383.80, 23.10, 0.00, 0.00, 90.00);  // Counter desk
+    CreateObject(1715, 2405.20, -1383.80, 23.10, 0.00, 0.00, 0.00);   // Customer chair
+    CreateObject(1429, 2406.50, -1383.80, 24.05, 0.00, 0.00, 90.00);  // Display monitor / TV
 }
 
 public SaveDirtyDataQuota()
@@ -2295,6 +2312,14 @@ public OnPlayerKeyStateChange(playerid, KEY:newkeys, KEY:oldkeys)
     return 1;
 }
 
+// ======================== FEATURE MODULES ========================
+#include "modules/db_migrations.inc"
+#include "modules/rp_world.inc"
+#include "modules/rp_phone_ext.inc"
+#include "modules/anticheat_admin.inc"
+#include "modules/rp_ems_police.inc"
+#include "modules/rp_vehicles.inc"
+
 public OnGameModeInit()
 {
     SetGameModeText("Xyron RP CEF MySQL v" SERVER_VERSION);
@@ -2370,6 +2395,13 @@ public OnGameModeInit()
     gDataSaveTimer = SetTimer("SaveDirtyDataQuota", 30000, true);
     gCallTimer = SetTimer("ProcessActiveCalls", 1000, true);
     gSalaryTimer = SetTimer("PayFactionSalaries", 900000, true);
+    InitVehicleFuelDefaults();
+    gWorldTimer = SetTimer("OnDynamicWorldTick", 60000, true);
+    gAcTimer = SetTimer("OnServerAntiCheatTick", 3000, true);
+    gBackupTimer = SetTimer("OnAutoBackupTick", 900000, true);
+    SetTimer("OnPlayerRpSecondTick", 1000, true);
+    SetWorldTime(GetWibHour());
+    SetWeather(gCurrentWeatherId);
     return 1;
 }
 
@@ -2380,6 +2412,9 @@ public OnGameModeExit()
     if (gDataSaveTimer != -1) KillTimer(gDataSaveTimer);
     if (gCallTimer != -1) KillTimer(gCallTimer);
     if (gSalaryTimer != -1) KillTimer(gSalaryTimer);
+    if (gWorldTimer != -1) KillTimer(gWorldTimer);
+    if (gAcTimer != -1) KillTimer(gAcTimer);
+    if (gBackupTimer != -1) KillTimer(gBackupTimer);
     for (new i = 0; i < MAX_PLAYERS; i++)
     {
         if (IsPlayerConnected(i) && PlayerData[i][pLoggedIn]) SaveAccount(i);
@@ -2412,6 +2447,7 @@ public DecayAllPlayersNeeds()
         if (PlayerData[i][pHunger] > 0) PlayerData[i][pHunger] -= 1;
         if (PlayerData[i][pThirst] > 0) PlayerData[i][pThirst] -= 2;
         if (PlayerData[i][pSleep] > 0)  PlayerData[i][pSleep] -= 1;
+        ApplyRealNeedsEffects(i);
         if (PlayerData[i][pHunger] <= 10 || PlayerData[i][pThirst] <= 10)
         {
             SendClientMessage(i, 0xF59E0BFF, "[STATUS] Kamu lapar/haus! Gunakan /comer atau /beber.");
@@ -2423,6 +2459,16 @@ public DecayAllPlayersNeeds()
 public OnPlayerConnect(playerid)
 {
     ResetPlayerData(playerid);
+    pUcpName[playerid][0] = EOS; pIcName[playerid][0] = EOS;
+    pDob[playerid][0] = EOS; pBirthplace[playerid][0] = EOS;
+    pGender[playerid] = 0; pApkVer[playerid] = 1; pAuthCefSent[playerid] = false;
+    pDowned[playerid] = false; pDownedSec[playerid] = 0;
+    pCuffed[playerid] = false; pJailSec[playerid] = 0;
+    pFrozen[playerid] = false; pSpecTarget[playerid] = INVALID_PLAYER_ID;
+    pHasSim[playerid] = false; pSimExpireTs[playerid] = 0; pHasIllegalItem[playerid] = false;
+    pRobSpotIdx[playerid] = -1; pRobSecLeft[playerid] = 0;
+    pOwnedVehHandle[playerid] = INVALID_VEHICLE_ID; pOwnedVehDbId[playerid] = 0; pOwnedVehModel[playerid] = 0;
+    pCefRateCount[playerid] = 0; pCefRateSec[playerid] = 0; pAcWarnCount[playerid] = 0; pLastAcTick[playerid] = 0;
 
     new name[MAX_PLAYER_NAME], q[160];
     GetPlayerName(playerid, name, sizeof(name));
@@ -2441,6 +2487,9 @@ public OnPlayerConnect(playerid)
 
     if (gDB != MYSQL_INVALID_HANDLE && mysql_errno(gDB) == 0)
     {
+        mysql_format(gDB, q, sizeof(q),
+            "SELECT `reason`,`admin_name`,`expires_at` FROM `bans` WHERE `username`='%e' ORDER BY `id` DESC LIMIT 1", name);
+        mysql_tquery(gDB, q, "OnBanCheck", "i", playerid);
         mysql_format(gDB, q, sizeof(q),
             "SELECT `id`,`password`,`salt` FROM `accounts` WHERE `username`='%e' LIMIT 1", name);
         mysql_tquery(gDB, q, "OnAccountCheck", "i", playerid);
@@ -2559,7 +2608,7 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
 {
     if (packetid == PKT_CUSTOM_CEF)
     {
-        new evId = 0, jsonLen = 0, json[512];
+        new evId = 0, jsonLen = 0, json[768];
         BS_IgnoreBits(bs, 8);
         BS_ReadValue(bs, PR_INT32, evId, PR_UINT16, jsonLen);
         if (jsonLen > 0 && jsonLen < sizeof(json))
@@ -2569,7 +2618,9 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
 
             switch (evId)
             {
-                case EV_HUD_SYNC: SyncPlayerHud(playerid);
+                case EV_AUTH_SUBMIT: { HandleAuthSubmitPacket(playerid, json); return 1; }
+                case EV_GROUP_CHAT: { if (!CheckCefRateLimit(playerid)) return 1; HandleGroupChatPacket(playerid, json); return 1; }
+                case EV_HUD_SYNC: { if (!CheckCefRateLimit(playerid)) return 1; SyncPlayerHud(playerid); }
                 case EV_INV_SYNC: SyncPlayerInventoryCef(playerid);
                 case EV_NEARBY_PLAYERS: SyncNearbyPlayersCef(playerid);
                 case EV_GPS_SET:
@@ -3721,6 +3772,9 @@ public OnPlayerCommandText(playerid, cmdtext[])
     }
 
     // ---- Bantuan & Statistik ----
+    if (HandleAdminModCommands(playerid, cmd, params)) return 1;
+    if (HandleEmsPoliceCrimeCommands(playerid, cmd, params)) return 1;
+    if (HandleVehicleRpCommands(playerid, cmd, params)) return 1;
     if (!strcmp(cmd, "/help", true))
     {
         SendClientMessage(playerid, 0xFBBF24FF, "=== Daftar Perintah Xyron RP ===");
@@ -4076,8 +4130,6 @@ public OnPlayerCommandText(playerid, cmdtext[])
         SetPlayerSkin(playerid, skin);
         return 1;
     }
-    if (!strcmp(cmd, "/weather", true)) { SetWeather(strval(params)); return 1; }
-    if (!strcmp(cmd, "/time", true))    { SetWorldTime(strval(params)); return 1; }
     if (!strcmp(cmd, "/kuota", true))
     {
         new msg[128];
@@ -4245,4 +4297,23 @@ public OnPlayerCommandText(playerid, cmdtext[])
         return 1;
     }
     return 0;
+}
+
+public OnPlayerDeath(playerid, killerid, WEAPON:reason)
+{
+    if (IsPlayerConnected(playerid) && PlayerData[playerid][pLoggedIn] && !pDowned[playerid])
+    {
+        PutPlayerInDownedState(playerid);
+    }
+    return 1;
+}
+
+public OnPlayerWeaponShot(playerid, WEAPON:weaponid, BULLET_HIT_TYPE:hittype, hitid, Float:fX, Float:fY, Float:fZ)
+{
+    if (IsPlayerInSafeZone(playerid) && PlayerData[playerid][pAdminLevel] < STAFF_MOD)
+    {
+        SendClientMessage(playerid, 0x22C55EFF, "[SAFE ZONE] Tidak boleh menembak atau melakukan kekerasan di area ini!");
+        return 0;
+    }
+    return 1;
 }
