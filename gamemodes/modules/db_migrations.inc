@@ -50,8 +50,26 @@ public InitDatabaseMigrations(MySQL:handle)
     mysql_tquery(handle, "ALTER TABLE `accounts` ADD COLUMN `bank_daily_used` INT UNSIGNED NOT NULL DEFAULT 0;");
     mysql_tquery(handle, "ALTER TABLE `accounts` ADD COLUMN `bank_daily_day` INT UNSIGNED NOT NULL DEFAULT 0;");
 
+    // Dynamic Garkot (Garasi Kota)
     mysql_tquery(handle,
-        "INSERT IGNORE INTO `schema_migrations` (`version`, `note`) VALUES (1,'base'),(2,'data_kb'),(3,'factions_atm'),(4,'ucp_auth'),(5,'rp_police_ems_vehicles'),(6,'logs_bans_groups'),(7,'bank_cards');");
+        "CREATE TABLE IF NOT EXISTS `dynamic_garkot` (`id` INT UNSIGNED NOT NULL AUTO_INCREMENT, `name` VARCHAR(48) NOT NULL, `x` FLOAT NOT NULL, `y` FLOAT NOT NULL, `z` FLOAT NOT NULL, `spawn_x` FLOAT NOT NULL, `spawn_y` FLOAT NOT NULL, `spawn_z` FLOAT NOT NULL, `spawn_a` FLOAT NOT NULL DEFAULT 0.0, `vw` INT NOT NULL DEFAULT 0, `interior` INT NOT NULL DEFAULT 0, `capacity` INT NOT NULL DEFAULT 50, PRIMARY KEY (`id`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
+
+    // Migrasi kolom baru player_vehicles untuk Sistem Garkot & Asuransi
+    mysql_tquery(handle, "ALTER TABLE `player_vehicles` ADD COLUMN `plate` VARCHAR(16) NOT NULL DEFAULT 'XYRON';");
+    mysql_tquery(handle, "ALTER TABLE `player_vehicles` ADD COLUMN `health` FLOAT NOT NULL DEFAULT 1000.0;");
+    mysql_tquery(handle, "ALTER TABLE `player_vehicles` ADD COLUMN `mileage` FLOAT NOT NULL DEFAULT 0.0;");
+    mysql_tquery(handle, "ALTER TABLE `player_vehicles` ADD COLUMN `locked` TINYINT(1) NOT NULL DEFAULT 0;");
+    mysql_tquery(handle, "ALTER TABLE `player_vehicles` ADD COLUMN `veh_stored` TINYINT(1) NOT NULL DEFAULT 0;");
+    mysql_tquery(handle, "ALTER TABLE `player_vehicles` ADD COLUMN `garkot_id` INT NOT NULL DEFAULT 0;");
+    mysql_tquery(handle, "ALTER TABLE `player_vehicles` ADD COLUMN `in_insurance` TINYINT(1) NOT NULL DEFAULT 0;");
+    mysql_tquery(handle, "ALTER TABLE `player_vehicles` ADD COLUMN `insurance_claims` TINYINT UNSIGNED NOT NULL DEFAULT 3;");
+    mysql_tquery(handle, "ALTER TABLE `player_vehicles` ADD COLUMN `insurance_expire` INT UNSIGNED NOT NULL DEFAULT 0;");
+    mysql_tquery(handle, "ALTER TABLE `player_vehicles` ADD COLUMN `insurance_ready_ts` INT UNSIGNED NOT NULL DEFAULT 0;");
+    mysql_tquery(handle, "ALTER TABLE `player_vehicles` ADD COLUMN `impounded` TINYINT(1) NOT NULL DEFAULT 0;");
+    mysql_tquery(handle, "ALTER TABLE `player_vehicles` ADD COLUMN `last_used` INT UNSIGNED NOT NULL DEFAULT 0;");
+
+    mysql_tquery(handle,
+        "INSERT IGNORE INTO `schema_migrations` (`version`, `note`) VALUES (1,'base'),(2,'data_kb'),(3,'factions_atm'),(4,'ucp_auth'),(5,'rp_police_ems_vehicles'),(6,'logs_bans_groups'),(7,'bank_cards'),(8,'garkot_insurance');");
 
     printf("[MIGRATION] Skema database diverifikasi ke versi v%d.", SCHEMA_VERSION_TARGET);
 }

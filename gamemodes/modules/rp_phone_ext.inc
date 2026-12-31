@@ -73,8 +73,8 @@ public SendAuthCefOpen(playerid, bool:exists, const ucpName[], const errMsg[])
         gMaintenanceMode ? "true" : "false",
         gMinApkVersion,
         escE);
+    pAuthCefSent[playerid] = true;
     SendApkCefPacket(playerid, EV_AUTH_OPEN, json);
-    SendOpenUi(playerid, "auth");
 }
 
 stock SendAuthCefResult(playerid, bool:ok, const msg[])

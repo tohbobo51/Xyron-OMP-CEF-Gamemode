@@ -160,14 +160,48 @@ CREATE TABLE IF NOT EXISTS `player_vehicles` (
     `color1` INT NOT NULL DEFAULT 0,
     `color2` INT NOT NULL DEFAULT 1,
     `fuel` TINYINT UNSIGNED NOT NULL DEFAULT 100,
+    `health` FLOAT NOT NULL DEFAULT 1000.0,
+    `mileage` FLOAT NOT NULL DEFAULT 0.0,
+    `plate` VARCHAR(16) NOT NULL DEFAULT 'XYRON',
+    `locked` TINYINT(1) NOT NULL DEFAULT 0,
+    `veh_stored` TINYINT(1) NOT NULL DEFAULT 0,
+    `garkot_id` INT NOT NULL DEFAULT 0,
     `insured` TINYINT(1) NOT NULL DEFAULT 1,
+    `in_insurance` TINYINT(1) NOT NULL DEFAULT 0,
+    `insurance_claims` TINYINT UNSIGNED NOT NULL DEFAULT 3,
+    `insurance_expire` INT UNSIGNED NOT NULL DEFAULT 0,
+    `insurance_ready_ts` INT UNSIGNED NOT NULL DEFAULT 0,
+    `impounded` TINYINT(1) NOT NULL DEFAULT 0,
     `pos_x` FLOAT NOT NULL DEFAULT 1492.5,
     `pos_y` FLOAT NOT NULL DEFAULT -1732.0,
     `pos_z` FLOAT NOT NULL DEFAULT 13.4,
     `pos_a` FLOAT NOT NULL DEFAULT 90.0,
+    `last_used` INT UNSIGNED NOT NULL DEFAULT 0,
     PRIMARY KEY (`id`),
     KEY `idx_pv_acc` (`account_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `dynamic_garkot` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `name` VARCHAR(48) NOT NULL,
+    `x` FLOAT NOT NULL,
+    `y` FLOAT NOT NULL,
+    `z` FLOAT NOT NULL,
+    `spawn_x` FLOAT NOT NULL,
+    `spawn_y` FLOAT NOT NULL,
+    `spawn_z` FLOAT NOT NULL,
+    `spawn_a` FLOAT NOT NULL DEFAULT 0.0,
+    `vw` INT NOT NULL DEFAULT 0,
+    `interior` INT NOT NULL DEFAULT 0,
+    `capacity` INT NOT NULL DEFAULT 50,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `dynamic_garkot` (`id`,`name`,`x`,`y`,`z`,`spawn_x`,`spawn_y`,`spawn_z`,`spawn_a`,`vw`,`interior`,`capacity`) VALUES
+    (1,'Garkot Pershing Square',1528.8,-1678.0,13.4,1536.0,-1678.0,13.4,270.0,0,0,50),
+    (2,'Garkot Bandara LSIA',1696.0,-2251.5,13.5,1703.0,-2245.0,13.5,0.0,0,0,50),
+    (3,'Garkot Santa Maria Beach',367.5,-2038.5,7.8,374.0,-2035.0,7.8,90.0,0,0,50)
+ON DUPLICATE KEY UPDATE `name`=VALUES(`name`);
 
 CREATE TABLE IF NOT EXISTS `criminal_records` (
     `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,

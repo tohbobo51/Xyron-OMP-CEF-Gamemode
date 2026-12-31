@@ -252,7 +252,14 @@ enum
     DLG_SMS_SEND,
     DLG_WA_MENU,
     DLG_WA_BROADCAST,
-    DLG_MYSQL_GUEST
+    DLG_MYSQL_GUEST,
+    DLG_GARKOT_MAIN,
+    DLG_GARKOT_TAKE,
+    DLG_INSURANCE_MAIN,
+    DLG_INSURANCE_CLAIM,
+    DLG_INSURANCE_BUY,
+    DLG_MYVEH_LIST,
+    DLG_MYVEH_ACTION
 };
 
 // Tipe Item Inventory
@@ -1559,6 +1566,28 @@ public OnAccountCheck(playerid)
         PlayerData[playerid][pRegistered] = false;
         SendAuthCefOpen(playerid, false, name, "");
     }
+    SetTimerEx("OnAuthResendTimer", 1200, false, "ii", playerid, 1);
+    SetTimerEx("OnAuthResendTimer", 3000, false, "ii", playerid, 2);
+    return 1;
+}
+
+public OnAuthResendTimer(playerid, attempt)
+{
+    if (!IsPlayerConnected(playerid) || PlayerData[playerid][pLoggedIn]) return 1;
+    new name[MAX_PLAYER_NAME];
+    GetPlayerName(playerid, name, sizeof(name));
+    SendAuthCefOpen(playerid, PlayerData[playerid][pRegistered], name, "");
+    if (attempt == 2)
+    {
+        SendClientMessage(playerid, 0xFBBF24FF, "[AKUN] Belum muncul layar login UCP? Ketik /login untuk membuka ulang.");
+    }
+    return 1;
+}
+
+public OnQueryError(errorid, const error[], const callback[], const query[], MySQL:handle)
+{
+    #pragma unused handle
+    printf("[MYSQL-ERR %d] %s | cb=%s | q=%s", errorid, error, callback, query);
     return 1;
 }
 
@@ -1590,8 +1619,7 @@ public OnAccountCreated(playerid)
 
     SaveAccount(playerid);
     SaveExtendedAccountFields(playerid);
-    mysql_format(gDB, q, sizeof(q), "SELECT `id`,`model`,`color1`,`color2`,`fuel`,`insured`,`pos_x`,`pos_y`,`pos_z`,`pos_a` FROM `player_vehicles` WHERE `account_id`=%d LIMIT 1", PlayerData[playerid][pDbId]);
-    mysql_tquery(gDB, q, "OnOwnedVehLoaded", "i", playerid);
+    LoadPlayerVehicles(playerid);
     FinishPlayerSpawn(playerid);
     SyncWorldCef(playerid);
     SendBankAutoSms(playerid, "Selamat datang kembali! Cek saldo & riwayat lewat Bank Xyron.");
@@ -1658,6 +1686,7 @@ public OnAccountLoaded(playerid)
     mysql_format(gDB, q, sizeof(q), "SELECT `id`,`reason`,`amount`,`paid` FROM `player_invoices` WHERE `account_id`=%d ORDER BY `id` DESC LIMIT %d", PlayerData[playerid][pDbId], MAX_INVOICES);
     mysql_tquery(gDB, q, "OnInvoicesLoaded", "i", playerid);
 
+    LoadPlayerVehicles(playerid);
     FinishPlayerSpawn(playerid);
     SendClientMessage(playerid, 0x22C55EFF, "[AKUN] Login berhasil! Data akun dimuat dari MySQL.");
     return 1;
@@ -2370,6 +2399,10 @@ public OnPlayerKeyStateChange(playerid, KEY:newkeys, KEY:oldkeys)
 {
     #pragma unused oldkeys
     if (!IsPlayerConnected(playerid) || !PlayerData[playerid][pLoggedIn]) return 1;
+    if ((newkeys & KEY_YES) && IsPlayerInAnyVehicle(playerid))
+    {
+        if (HandleVehicleStoreAtGarkot(playerid)) return 1;
+    }
     if ((newkeys & KEY_YES) && !IsPlayerInAnyVehicle(playerid))
     {
         new Float:px, Float:py, Float:pz;
@@ -2406,7 +2439,9 @@ public OnPlayerKeyStateChange(playerid, KEY:newkeys, KEY:oldkeys)
             SendOpenUi(playerid, "bank_atm");
             return 1;
         }
-        // 3. Cek Faction Duty & Interior/Exterior entrance
+        // 3b. Cek Dynamic Garkot & Kantor Asuransi
+        if (HandleVehicleKeyY(playerid)) return 1;
+        // 4. Cek Faction Duty & Interior/Exterior entrance
         for (new f = 0; f < sizeof(gFactionSpots); f++)
         {
             if (VectorSize(px - gFactionSpots[f][fdX], py - gFactionSpots[f][fdY], pz - gFactionSpots[f][fdZ]) <= 3.5)
@@ -2533,6 +2568,9 @@ public OnGameModeInit()
     gCallTimer = SetTimer("ProcessActiveCalls", 1000, true);
     gSalaryTimer = SetTimer("PayFactionSalaries", 900000, true);
     InitVehicleFuelDefaults();
+    InitGarkotSystem();
+    InitInsuranceSpots();
+    LoadDynamicGarkot();
     gWorldTimer = SetTimer("OnDynamicWorldTick", 60000, true);
     gAcTimer = SetTimer("OnServerAntiCheatTick", 3000, true);
     gBackupTimer = SetTimer("OnAutoBackupTick", 900000, true);
@@ -2681,6 +2719,7 @@ public OnPlayerDisconnect(playerid, reason)
     pTaxiTargetPassenger[playerid] = -1;
     pBankTellerSession[playerid] = false;
     pAtmPinOk[playerid] = false;
+    DespawnAndSavePlayerVehicles(playerid);
     if (PlayerData[playerid][pPersonalVeh] != INVALID_VEHICLE_ID)
     {
         DestroyVehicle(PlayerData[playerid][pPersonalVeh]);
@@ -2693,6 +2732,9 @@ public OnPlayerRequestSpawn(playerid)
 {
     if (!PlayerData[playerid][pLoggedIn])
     {
+        new rname[MAX_PLAYER_NAME];
+        GetPlayerName(playerid, rname, sizeof(rname));
+        SendAuthCefOpen(playerid, PlayerData[playerid][pRegistered], rname, "");
         SendClientMessage(playerid, 0xF59E0BFF, "[AKUN] Selesaikan login / pembuatan karakter UCP terlebih dahulu!");
         return 0;
     }
@@ -3723,6 +3765,7 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
 // ======================== DIALOG HANDLER ========================
 public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
 {
+    if (HandleVehicleDialogs(playerid, dialogid, response, listitem, inputtext)) return 1;
     switch (dialogid)
     {
         case DLG_MYSQL_GUEST:
@@ -4079,7 +4122,25 @@ public OnPlayerCommandText(playerid, cmdtext[])
 {
     if (!PlayerData[playerid][pLoggedIn])
     {
-        SendClientMessage(playerid, 0xEF4444FF, "[AKUN] Silakan login terlebih dahulu.");
+        if (!strcmp(cmdtext, "/login", true) || !strcmp(cmdtext, "/ucp", true))
+        {
+            new lname[MAX_PLAYER_NAME];
+            GetPlayerName(playerid, lname, sizeof(lname));
+            if (pAuthCefSent[playerid])
+            {
+                SendAuthCefOpen(playerid, PlayerData[playerid][pRegistered], lname, "");
+            }
+            else if (gDB != MYSQL_INVALID_HANDLE && mysql_errno(gDB) == 0)
+            {
+                new lq[160];
+                mysql_format(gDB, lq, sizeof(lq),
+                    "SELECT `id`,`password`,`salt` FROM `accounts` WHERE `username`='%e' LIMIT 1", lname);
+                mysql_tquery(gDB, lq, "OnAccountCheck", "i", playerid);
+            }
+            SendClientMessage(playerid, 0x38BDF8FF, "[AKUN] Membuka ulang layar login UCP...");
+            return 1;
+        }
+        SendClientMessage(playerid, 0xEF4444FF, "[AKUN] Silakan login terlebih dahulu. Ketik /login untuk membuka ulang form UCP.");
         return 1;
     }
 
@@ -4106,7 +4167,8 @@ public OnPlayerCommandText(playerid, cmdtext[])
         SendClientMessage(playerid, 0xFFFFFFFF, "Antarmuka: Gunakan ikon HP, Tas (Inventory), Peta, dan Menu Radial di layar.");
         SendClientMessage(playerid, 0xFFFFFFFF, "Lokasi Interaktif: Tekan tombol Y di dekat Toko 24/7, Tech Zone, Bank/ATM & Fraksi.");
         SendClientMessage(playerid, 0xFFFFFFFF, "Roleplay & Umum: /me, /do, /b, /pay, /stats, /kuota, /stuck, /save");
-        SendClientMessage(playerid, 0xFFFFFFFF, "Kendaraan & Fraksi: /duty, /f, /polisi, /ems, /bengkel, /refuel, /dealership, /myveh");
+        SendClientMessage(playerid, 0xFFFFFFFF, "Kendaraan & Garasi: /dealership, /myveh, /parkveh, /garkot, /storeveh, /takeveh, /asuransi, /refuel, /bengkel");
+        SendClientMessage(playerid, 0xFFFFFFFF, "Fraksi: /duty, /f, /polisi, /ems");
         return 1;
     }
     // ---- Router Internal Tombol UI / HUD / Radial / Inventory (bukan diketik manual player) ----
@@ -4749,5 +4811,12 @@ public OnPlayerClickMap(playerid, Float:fX, Float:fY, Float:fZ)
         }
         SendClientMessage(playerid, 0x38BDF8FF, "[ADMIN] Teleport ke waypoint peta berhasil!");
     }
+    return 1;
+}
+
+public OnVehicleDeath(vehicleid, killerid)
+{
+    #pragma unused killerid
+    HandleVehicleDestroyed(vehicleid);
     return 1;
 }

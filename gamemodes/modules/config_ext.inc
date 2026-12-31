@@ -24,7 +24,7 @@
 #define DOWNED_RESPAWN_SEC      90
 #define HOSPITAL_BILL_AMOUNT    15000
 #define CEF_RATE_MAX_PER_SEC    12
-#define SCHEMA_VERSION_TARGET   7
+#define SCHEMA_VERSION_TARGET   8
 
 #define MAX_PLAYER_VEHICLES     50
 #define MAX_GROUP_MSGS          20
@@ -224,3 +224,44 @@ forward SaveExtendedAccountFields(playerid);
 forward SendAuthCefOpen(playerid, bool:exists, const ucpName[], const errMsg[]);
 forward SendBankAutoSms(playerid, const text[]);
 forward SyncWorldCef(playerid);
+
+// =====================================================================
+// Dynamic Garkot (Garasi Kota) & Sistem Asuransi Kendaraan
+// =====================================================================
+#define MAX_GARKOT              30
+#define MAX_VEH_PER_PLAYER      5
+#define VEHICLE_PLATE_LEN       16
+#define INSURANCE_CLAIM_FEE     50000
+#define INSURANCE_BUY_FEE       150000
+#define INSURANCE_RECOVERY_FEE  150000
+#define INSURANCE_MAX_CLAIMS    5
+#define INSURANCE_COOLDOWN_SEC  30
+
+enum eInsuranceSpot {
+    inName[40],
+    Float:inX,
+    Float:inY,
+    Float:inZ
+};
+
+stock const gInsuranceSpots[][eInsuranceSpot] = {
+    { "Kantor Asuransi Pusat LS",  1449.5, -1011.2, 26.8 },
+    { "Kantor Asuransi Market",    1142.8, -1415.0, 13.6 },
+    { "Kantor Asuransi El Corona", 1802.2, -2076.5, 13.6 }
+};
+
+forward OnAuthResendTimer(playerid, attempt);
+forward OnGarkotLoaded();
+forward OnGarkotInserted(slot);
+forward OnPlayerVehiclesLoaded(playerid);
+forward OnDealerVehInserted(playerid, vid, slot);
+forward InitGarkotSystem();
+forward LoadDynamicGarkot();
+forward InitInsuranceSpots();
+forward LoadPlayerVehicles(playerid);
+forward DespawnAndSavePlayerVehicles(playerid);
+forward bool:HandleVehicleKeyY(playerid);
+forward bool:HandleVehicleStoreAtGarkot(playerid);
+forward HandleVehicleDestroyed(vehicleid);
+forward bool:HandleVehicleDialogs(playerid, dialogid, response, listitem, const inputtext[]);
+forward OpenMyVehDialog(playerid);
