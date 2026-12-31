@@ -627,13 +627,14 @@ public HandleVehicleDestroyed(vehicleid)
 // =====================================================================
 stock OpenGarkotDialog(playerid, gkSlot)
 {
-    if (gkSlot < 0 || gkSlot >= MAX_GARKOT || !gGarkots[gkSlot][gkActive]) return;
+    if (gkSlot < 0 || gkSlot >= MAX_GARKOT || !gGarkots[gkSlot][gkActive]) return 0;
     pActiveGarkotSlot[playerid] = gkSlot;
     new title[96];
     format(title, sizeof(title), "Garkot — %s", gGarkots[gkSlot][gkName]);
     ShowPlayerDialog(playerid, DLG_GARKOT_MAIN, DIALOG_STYLE_LIST, title,
         "Simpan Kendaraan ke Garkot Ini\nAmbil Kendaraan dari Garkot\nLihat Semua Kendaraan Saya",
         "Pilih", "Tutup");
+    return 1;
 }
 
 stock OpenGarkotTakeDialog(playerid, gkSlot)
@@ -719,10 +720,18 @@ stock OpenInsuranceDialog(playerid, spotIdx)
 {
     pActiveInsuranceIdx[playerid] = spotIdx;
     new title[80];
-    format(title, sizeof(title), "Asuransi — %s", (spotIdx >= 0 && spotIdx < sizeof(gInsuranceSpots)) ? gInsuranceSpots[spotIdx][inName] : "Kantor Asuransi");
+    if (spotIdx >= 0 && spotIdx < sizeof(gInsuranceSpots))
+    {
+        format(title, sizeof(title), "Asuransi — %s", gInsuranceSpots[spotIdx][inName]);
+    }
+    else
+    {
+        format(title, sizeof(title), "Asuransi — Kantor Asuransi");
+    }
     ShowPlayerDialog(playerid, DLG_INSURANCE_MAIN, DIALOG_STYLE_LIST, title,
         "Klaim Kendaraan Hancur\nBeli / Tambah Slot Asuransi (+1)\nLihat Status Asuransi Kendaraan",
         "Pilih", "Tutup");
+    return 1;
 }
 
 stock OpenInsuranceListDialog(playerid, bool:buyMode)
