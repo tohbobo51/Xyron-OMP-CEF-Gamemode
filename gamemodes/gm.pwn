@@ -1587,6 +1587,7 @@ public OnAuthResendTimer(playerid, attempt)
 public OnQueryError(errorid, const error[], const callback[], const query[], MySQL:handle)
 {
     #pragma unused handle
+    if (errorid == 1060) return 1; // Duplicate column name dari ALTER TABLE migrasi startup
     printf("[MYSQL-ERR %d] %s | cb=%s | q=%s", errorid, error, callback, query);
     return 1;
 }
