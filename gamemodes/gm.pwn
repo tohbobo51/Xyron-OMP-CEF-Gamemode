@@ -83,6 +83,7 @@
 #define FACTION_GOV           3
 #define FACTION_PEDAGANG      4
 #define FACTION_GOJEK         5
+#define FACTION_MEKANIK       6
 
 // Satu tabel biaya kuota (KB) - mudah diubah
 enum eDataCostTable
@@ -182,15 +183,12 @@ enum eFactionDutySpot
 };
 
 static const gFactionSpots[][eFactionDutySpot] = {
-    {FACTION_POLICE,   "Markas Polisi (SAPD)",     1554.9, -1675.6, 16.2,  246.7,   63.9, 1003.6, 6,  10},
-    {FACTION_POLICE,   "Markas SAPD CopyGM",       956.1,  2468.8, 10.9,  935.0, 2478.4,   23.2, 0,   0},
-    {FACTION_EMS,      "RS All Saints (EMS)",      1172.9, -1323.3, 15.4,  203.9,  -49.7, 1001.8, 1,  20},
-    {FACTION_EMS,      "RS EMS CopyGM",            1919.5,  602.4, 12.1,  203.9,  -49.7, 1001.8, 1,  21},
-    {FACTION_GOV,      "Balai Kota CopyGM",        1122.8, -2037.0, 69.9, 2485.8,   27.7, 1069.7, 3,  31},
-    {FACTION_GOV,      "Balai Kota Pershing",      1481.0, -1772.3, 18.8,  389.8,  173.8, 1008.4, 3,  30},
-    {FACTION_PEDAGANG, "Pedagang Pantai CopyGM",   494.0,  -1816.7,  5.5, 1212.1,  -26.2, 1000.9, 3,  41},
-    {FACTION_PEDAGANG, "Lounge Pedagang LS",       2000.3, -1445.0, 13.6, 1212.1,  -26.2, 1000.9, 3,  40},
-    {FACTION_GOJEK,    "Basecamp Gojek/Grab",      1778.1, -1701.2, 13.5, 1778.1, -1701.2,   13.5, 0,   0}
+    {FACTION_POLICE,   "Markas Polisi (SAPD)",     956.1,  2468.8, 10.9,  935.0, 2478.4,   23.2, 0,   0},
+    {FACTION_EMS,      "Rumah Sakit (EMS)",       1919.5,   602.4, 10.8,  203.9,  -49.7, 1001.8, 1,  21},
+    {FACTION_GOV,      "Balai Kota",              1122.8, -2037.0, 69.9, 2485.8,   27.7, 1069.7, 3,  31},
+    {FACTION_PEDAGANG, "Pedagang Pantai",          494.0, -1816.7,  5.5, 1212.1,  -26.2, 1000.9, 3,  41},
+    {FACTION_GOJEK,    "Basecamp Gojek/Grab",     1778.1, -1701.2, 13.5, 1778.1, -1701.2,   13.5, 0,   0},
+    {FACTION_MEKANIK,  "Mekanik / Bengkel",        990.1,   501.7, 25.9,  990.1,   501.7,   25.9, 0,   0}
 };
 
 static const gFactionNames[][] = {
@@ -199,7 +197,8 @@ static const gFactionNames[][] = {
     "Dokter (EMS)",
     "Pemerintah",
     "Pedagang",
-    "Gojek / Grab"
+    "Gojek / Grab",
+    "Mekanik"
 };
 
 static const gFactionSalaries[] = {
@@ -208,7 +207,8 @@ static const gFactionSalaries[] = {
     175000,
     190000,
     120000,
-    95000
+    95000,
+    130000
 };
 
 #define MAX_TWT_POSTS       20
@@ -333,15 +333,16 @@ enum eGpsDest
 
 static const gGpsPlaces[][eGpsDest] =
 {
-    {"Pershing Square (LSPD)",  1480.8,  -1749.2, 15.4},
-    {"Grove Street",            2495.3,  -1687.4, 13.5},
-    {"Bandara Los Santos",      1958.4,  -2182.9, 13.5},
-    {"Rumah Sakit All Saints",  1178.9,  -1323.5, 14.1},
-    {"Bank Los Santos",         1456.6,  -1010.8, 26.8},
-    {"Balai Kota San Fierro",  -2765.6,   375.5,  6.3},
-    {"Bandara San Fierro",     -1421.7,  -290.9,  14.1},
-    {"Kasino Caligula (LV)",    2194.2,   1677.1, 12.4},
-    {"Mount Chiliad",          -2315.9,  -1635.7, 483.7}
+    {"Markas Polisi (SAPD)",     956.1,   2468.8, 10.9},
+    {"Rumah Sakit (EMS)",       1919.5,    602.4, 10.8},
+    {"Balai Kota",              1122.8,  -2037.0, 69.9},
+    {"Pedagang Pantai",          494.0,  -1816.7,  5.5},
+    {"Mekanik / Bengkel",        990.1,    501.7, 25.9},
+    {"Basecamp Gojek/Grab",     1778.1,  -1701.2, 13.5},
+    {"Bank Asia Afrika Pusat",  1461.2,  -1012.0, 26.8},
+    {"Kantor Asuransi Pusat",   1449.5,  -1011.2, 26.8},
+    {"Toko Gadget East LS",     2407.1,  -1386.4, 24.1},
+    {"Bandara Los Santos",      1642.6,  -2241.2, 13.5}
 };
 
 // ======================== STRUKTUR DATA ========================
@@ -449,11 +450,13 @@ new Float:pTaxiDestZ[MAX_PLAYERS];
 
 enum eDynamicAtm {
     bool:atmActive,
+    atmDbId,
     Float:atmX,
     Float:atmY,
     Float:atmZ,
     Float:atmRZ,
     atmObjId,
+    atmPickupId,
     Text3D:atmLabel
 };
 new gAtms[MAX_ATMS][eDynamicAtm];
@@ -930,7 +933,7 @@ stock bool:IsNearBankTeller(playerid)
     GetPlayerPos(playerid, px, py, pz);
     for (new i = 0; i < sizeof(gBankTellerSpots); i++)
     {
-        if (VectorSize(px - gBankTellerSpots[i][btX], py - gBankTellerSpots[i][btY], pz - gBankTellerSpots[i][btZ]) <= 4.0)
+        if (VectorSize(px - gBankTellerSpots[i][btX], py - gBankTellerSpots[i][btY], pz - gBankTellerSpots[i][btZ]) <= 2.0)
             return true;
     }
     return false;
@@ -1542,6 +1545,19 @@ stock FinishPlayerSpawn(playerid)
     {
         SpawnPlayer(playerid);
     }
+    // Map icons khusus 1 lokasi resmi CopyGM (Polisi, RS, Balkot, Pedagang, Mekanik, Gojek, Bank, Asuransi, Garkot)
+    SetPlayerMapIcon(playerid, 1,   956.1,  2468.8, 10.9, 30, 0, MAPICON_GLOBAL); // Polisi (SAPD)
+    SetPlayerMapIcon(playerid, 2,  1919.5,   602.4, 10.8, 22, 0, MAPICON_GLOBAL); // Rumah Sakit (EMS)
+    SetPlayerMapIcon(playerid, 3,  1122.8, -2037.0, 69.9, 56, 0, MAPICON_GLOBAL); // Balai Kota
+    SetPlayerMapIcon(playerid, 4,   494.0, -1816.7,  5.5, 17, 0, MAPICON_GLOBAL); // Pedagang
+    SetPlayerMapIcon(playerid, 5,   990.1,   501.7, 25.9, 27, 0, MAPICON_GLOBAL); // Mekanik / Bengkel
+    SetPlayerMapIcon(playerid, 6,  1778.1, -1701.2, 13.5, 55, 0, MAPICON_GLOBAL); // Basecamp Gojek/Grab
+    SetPlayerMapIcon(playerid, 7,  1461.2, -1012.0, 26.8, 52, 0, MAPICON_GLOBAL); // Bank Asia Afrika (1 saja)
+    SetPlayerMapIcon(playerid, 8,  1449.5, -1011.2, 26.8, 19, 0, MAPICON_GLOBAL); // Kantor Asuransi Pusat
+    SetPlayerMapIcon(playerid, 9,  1528.8, -1678.0, 13.4, 53, 0, MAPICON_GLOBAL); // Garkot Pershing
+    SetPlayerMapIcon(playerid, 10, 1696.0, -2251.5, 13.5, 53, 0, MAPICON_GLOBAL); // Garkot Bandara LSIA
+    SetPlayerMapIcon(playerid, 11,  367.5, -2038.5,  7.8, 53, 0, MAPICON_GLOBAL); // Garkot Santa Maria
+    SetPlayerMapIcon(playerid, 12, 2407.1, -1386.4, 24.1, 18, 0, MAPICON_GLOBAL); // Toko Gadget East LS
     SetTimerEx("OnPostSpawnUnfreeze", 450, false, "ii", playerid, 1);
     SetTimerEx("OnPostSpawnUnfreeze", 1200, false, "ii", playerid, 0);
 }
@@ -2253,15 +2269,41 @@ stock bool:IsPlayerNearElecShop(playerid)
     return false;
 }
 
-stock CreateAtmEntity(slot, Float:x, Float:y, Float:z, Float:rz)
+stock UpdateAtmVisual(slot)
+{
+    if (slot < 0 || slot >= MAX_ATMS || !gAtms[slot][atmActive]) return;
+    if (gAtms[slot][atmObjId] != INVALID_OBJECT_ID) DestroyObject(gAtms[slot][atmObjId]);
+    if (gAtms[slot][atmPickupId] != -1) DestroyPickup(gAtms[slot][atmPickupId]);
+    if (gAtms[slot][atmLabel] != Text3D:INVALID_3DTEXT_ID) Delete3DTextLabel(gAtms[slot][atmLabel]);
+    new Float:x = gAtms[slot][atmX], Float:y = gAtms[slot][atmY], Float:z = gAtms[slot][atmZ];
+    gAtms[slot][atmObjId] = CreateObject(2942, x, y, z - 0.35, 0.0, 0.0, gAtms[slot][atmRZ]);
+    gAtms[slot][atmPickupId] = CreatePickup(1318, 1, x, y, z, 0);
+    new lbl[140];
+    format(lbl, sizeof(lbl), "{38BDF8}[ATM #%d - BANK ASIA AFRIKA]\n{FFFFFF}Tekan {FACC15}Y{FFFFFF} di dekat lingkaran",
+        gAtms[slot][atmDbId] > 0 ? gAtms[slot][atmDbId] : (slot + 1));
+    gAtms[slot][atmLabel] = Create3DTextLabel(lbl, 0xFFFFFFFF, x, y, z + 0.85, 10.0, 0, false);
+}
+
+stock CreateAtmEntity(slot, Float:x, Float:y, Float:z, Float:rz, dbId = 0)
 {
     gAtms[slot][atmActive] = true;
+    gAtms[slot][atmDbId] = dbId;
     gAtms[slot][atmX] = x;
     gAtms[slot][atmY] = y;
     gAtms[slot][atmZ] = z;
     gAtms[slot][atmRZ] = rz;
-    gAtms[slot][atmObjId] = CreateObject(2942, x, y, z - 0.35, 0.0, 0.0, rz);
-    gAtms[slot][atmLabel] = Create3DTextLabel("{38BDF8}[ATM BANK ASIA AFRIKA]\n{FFFFFF}Tekan {FACC15}Y{FFFFFF} untuk Transaksi ATM", 0xFFFFFFFF, x, y, z + 0.75, 10.0, 0, false);
+    gAtms[slot][atmObjId] = INVALID_OBJECT_ID;
+    gAtms[slot][atmPickupId] = -1;
+    gAtms[slot][atmLabel] = Text3D:INVALID_3DTEXT_ID;
+    UpdateAtmVisual(slot);
+}
+
+stock FindAtmSlotByDbId(dbId)
+{
+    if (dbId <= 0) return -1;
+    for (new i = 0; i < MAX_ATMS; i++)
+        if (gAtms[i][atmActive] && gAtms[i][atmDbId] == dbId) return i;
+    return -1;
 }
 
 stock SeedDefaultAtms()
@@ -2283,7 +2325,7 @@ stock SeedDefaultAtms()
     }
 }
 
-stock FindNearestAtm(playerid, Float:maxDist = 3.5)
+stock FindNearestAtm(playerid, Float:maxDist = 1.8)
 {
     new Float:px, Float:py, Float:pz;
     GetPlayerPos(playerid, px, py, pz);
@@ -2298,7 +2340,7 @@ stock FindNearestAtm(playerid, Float:maxDist = 3.5)
 stock LoadTokoGadgetMapping()
 {
     // Mapping Toko Gadget East LS memakai 100% objek vanilla GTA SA (aman di Android tanpa samp.img!)
-    CreateObject(1274, 2407.10, -1386.40, 24.10, 0.00, 0.00, 0.00);   // Dollar storefront marker
+    // Marker toko ditangani terpusat dengan pickup lingkaran/panah vanilla 1318
     CreateObject(1239, 2409.00, -1386.40, 24.10, 0.00, 0.00, 0.00);   // Info pickup marker
     CreateObject(2165, 2406.50, -1383.80, 23.10, 0.00, 0.00, 90.00);  // Counter desk
     CreateObject(1715, 2405.20, -1383.80, 23.10, 0.00, 0.00, 0.00);   // Customer chair
@@ -2380,19 +2422,22 @@ public OnAtmsLoaded()
     }
     for (new i = 0; i < rows && i < MAX_ATMS; i++)
     {
-        new Float:ax, Float:ay, Float:az, Float:arz;
+        new aid = 0, Float:ax, Float:ay, Float:az, Float:arz;
+        cache_get_value_name_int(i, "id", aid);
         cache_get_value_name_float(i, "x", ax);
         cache_get_value_name_float(i, "y", ay);
         cache_get_value_name_float(i, "z", az);
         cache_get_value_name_float(i, "rz", arz);
-        CreateAtmEntity(i, ax, ay, az, arz);
+        CreateAtmEntity(i, ax, ay, az, arz, aid);
     }
     return 1;
 }
 
 public OnAtmCreated(slot)
 {
-    #pragma unused slot
+    if (slot < 0 || slot >= MAX_ATMS || !gAtms[slot][atmActive]) return 1;
+    gAtms[slot][atmDbId] = cache_insert_id();
+    UpdateAtmVisual(slot);
     return 1;
 }
 
@@ -2400,7 +2445,10 @@ public OnPlayerKeyStateChange(playerid, KEY:newkeys, KEY:oldkeys)
 {
     #pragma unused oldkeys
     if (!IsPlayerConnected(playerid) || !PlayerData[playerid][pLoggedIn]) return 1;
-    if ((newkeys & KEY_YES) && IsPlayerInAnyVehicle(playerid))
+    // Jangan proses interaksi Y ketika sedang dalam mode live position editor
+    if (pEditType[playerid] != EDIT_TYPE_NONE) return 1;
+    // Klakson (KEY_CROUCH / H) atau Y di dalam kendaraan untuk simpan kendaraan di Garkot
+    if (((newkeys & KEY_YES) || (newkeys & KEY_CROUCH)) && IsPlayerInAnyVehicle(playerid))
     {
         if (HandleVehicleStoreAtGarkot(playerid)) return 1;
     }
@@ -2408,16 +2456,16 @@ public OnPlayerKeyStateChange(playerid, KEY:newkeys, KEY:oldkeys)
     {
         new Float:px, Float:py, Float:pz;
         GetPlayerPos(playerid, px, py, pz);
-        // 1. Cek Toko 24/7 & Toko Elektronik
+        // 1. Cek Toko 24/7 & Toko Elektronik (radius ketat 2.0m tepat di marker)
         for (new i = 0; i < sizeof(gShopLocations); i++)
         {
-            if (VectorSize(px - gShopLocations[i][shX], py - gShopLocations[i][shY], pz - gShopLocations[i][shZ]) <= 4.0)
+            if (VectorSize(px - gShopLocations[i][shX], py - gShopLocations[i][shY], pz - gShopLocations[i][shZ]) <= 2.0)
             {
                 OpenShopUi(playerid, gShopLocations[i][shElec]);
                 return 1;
             }
         }
-        // 2. Cek Teller Bank Asia Afrika
+        // 2. Cek Teller Bank Asia Afrika (radius ketat 2.0m)
         if (IsNearBankTeller(playerid))
         {
             pBankTellerSession[playerid] = true;
@@ -2426,8 +2474,8 @@ public OnPlayerKeyStateChange(playerid, KEY:newkeys, KEY:oldkeys)
             SendOpenUi(playerid, "bank_teller");
             return 1;
         }
-        // 3. Cek Dynamic ATM -> buka UI ATM Bank Asia Afrika
-        new atmId = FindNearestAtm(playerid, 3.5);
+        // 3. Cek Dynamic ATM (radius ketat 1.8m tepat di depan mesin/marker)
+        new atmId = FindNearestAtm(playerid, 1.8);
         if (atmId != -1)
         {
             pBankTellerSession[playerid] = false;
@@ -2440,12 +2488,12 @@ public OnPlayerKeyStateChange(playerid, KEY:newkeys, KEY:oldkeys)
             SendOpenUi(playerid, "bank_atm");
             return 1;
         }
-        // 3b. Cek Dynamic Garkot & Kantor Asuransi
+        // 3b. Cek Dynamic Garkot & Kantor Asuransi (radius ketat)
         if (HandleVehicleKeyY(playerid)) return 1;
-        // 4. Cek Faction Duty & Interior/Exterior entrance
+        // 4. Cek Faction Duty & Interior/Exterior entrance (radius ketat 2.0m)
         for (new f = 0; f < sizeof(gFactionSpots); f++)
         {
-            if (VectorSize(px - gFactionSpots[f][fdX], py - gFactionSpots[f][fdY], pz - gFactionSpots[f][fdZ]) <= 3.5)
+            if (VectorSize(px - gFactionSpots[f][fdX], py - gFactionSpots[f][fdY], pz - gFactionSpots[f][fdZ]) <= 2.0)
             {
                 if (gFactionSpots[f][fdIntId] != 0)
                 {
@@ -2462,7 +2510,7 @@ public OnPlayerKeyStateChange(playerid, KEY:newkeys, KEY:oldkeys)
             }
             if (gFactionSpots[f][fdIntId] != 0 && GetPlayerInterior(playerid) == gFactionSpots[f][fdIntId] && GetPlayerVirtualWorld(playerid) == gFactionSpots[f][fdVw])
             {
-                if (VectorSize(px - gFactionSpots[f][fdIntX], py - gFactionSpots[f][fdIntY], pz - gFactionSpots[f][fdIntZ]) <= 3.5)
+                if (VectorSize(px - gFactionSpots[f][fdIntX], py - gFactionSpots[f][fdIntY], pz - gFactionSpots[f][fdIntZ]) <= 2.0)
                 {
                     SetPlayerInterior(playerid, 0);
                     SetPlayerVirtualWorld(playerid, 0);
@@ -2513,8 +2561,7 @@ public OnGameModeInit()
     // Pickup & Label 3D Toko 24/7 (14) + Toko Elektronik (4)
     for (new si = 0; si < sizeof(gShopLocations); si++)
     {
-        new mdl = gShopLocations[si][shElec] ? 1274 : 1272;
-        CreatePickup(mdl, 1, gShopLocations[si][shX], gShopLocations[si][shY], gShopLocations[si][shZ], 0);
+        CreatePickup(1318, 1, gShopLocations[si][shX], gShopLocations[si][shY], gShopLocations[si][shZ], 0);
         new slbl[96];
         if (gShopLocations[si][shElec])
             format(slbl, sizeof(slbl), "{38BDF8}[TOKO ELEKTRONIK]\n{FFFFFF}%s\n{AAAAAA}Tekan Y untuk Belanja", gShopLocations[si][shName]);
@@ -2543,21 +2590,21 @@ public OnGameModeInit()
     LoadCopyGmMappings();
     for (new bt = 0; bt < sizeof(gBankTellerSpots); bt++)
     {
-        CreatePickup(1274, 1, gBankTellerSpots[bt][btX], gBankTellerSpots[bt][btY], gBankTellerSpots[bt][btZ], 0);
+        CreatePickup(1318, 1, gBankTellerSpots[bt][btX], gBankTellerSpots[bt][btY], gBankTellerSpots[bt][btZ], 0);
         new btlbl[128];
-        format(btlbl, sizeof(btlbl), "{2563EB}[TELLER BANK ASIA AFRIKA]\n{FFFFFF}%s\n{FACC15}Tekan Y untuk Layanan Teller & Kartu Debit", gBankTellerSpots[bt][btName]);
-        Create3DTextLabel(btlbl, 0xFFFFFFFF, gBankTellerSpots[bt][btX], gBankTellerSpots[bt][btY], gBankTellerSpots[bt][btZ] + 0.75, 18.0, 0, false);
+        format(btlbl, sizeof(btlbl), "{2563EB}[TELLER BANK ASIA AFRIKA]\n{FFFFFF}%s\n{FACC15}Tekan Y di marker untuk Rekening & Kartu", gBankTellerSpots[bt][btName]);
+        Create3DTextLabel(btlbl, 0xFFFFFFFF, gBankTellerSpots[bt][btX], gBankTellerSpots[bt][btY], gBankTellerSpots[bt][btZ] + 0.75, 14.0, 0, false);
     }
     for (new f = 0; f < sizeof(gFactionSpots); f++)
     {
-        CreatePickup(1275, 1, gFactionSpots[f][fdX], gFactionSpots[f][fdY], gFactionSpots[f][fdZ], 0);
+        CreatePickup(1318, 1, gFactionSpots[f][fdX], gFactionSpots[f][fdY], gFactionSpots[f][fdZ], 0);
         new flbl[128];
         format(flbl, sizeof(flbl), "{38BDF8}[%s]\n{FFFFFF}Tekan {FACC15}Y{FFFFFF} Masuk | /duty", gFactionSpots[f][fdName]);
         Create3DTextLabel(flbl, 0xFFFFFFFF, gFactionSpots[f][fdX], gFactionSpots[f][fdY], gFactionSpots[f][fdZ] + 0.75, 18.0, 0, false);
     }
     if (gDB != MYSQL_INVALID_HANDLE && mysql_errno(gDB) == 0)
     {
-        mysql_tquery(gDB, "SELECT `x`,`y`,`z`,`rz` FROM `dynamic_atms` LIMIT 30", "OnAtmsLoaded");
+        mysql_tquery(gDB, "SELECT `id`,`x`,`y`,`z`,`rz` FROM `dynamic_atms` ORDER BY `id` ASC LIMIT 30", "OnAtmsLoaded");
     }
     else
     {
@@ -2634,6 +2681,10 @@ public DecayAllPlayersNeeds()
 
 public OnPlayerConnect(playerid)
 {
+    pEditType[playerid] = EDIT_TYPE_NONE;
+    pEditSlot[playerid] = -1;
+    pEditTimer[playerid] = 0;
+    pMutedSec[playerid] = 0;
     RemoveCopyGmBuildingsForPlayer(playerid);
     ResetPlayerData(playerid);
     pUcpName[playerid][0] = EOS; pIcName[playerid][0] = EOS;
@@ -2700,6 +2751,13 @@ public OnPlayerRequestClass(playerid, classid)
 
 public OnPlayerDisconnect(playerid, reason)
 {
+    if (pEditTimer[playerid] != 0)
+    {
+        KillTimer(pEditTimer[playerid]);
+        pEditTimer[playerid] = 0;
+    }
+    pEditType[playerid] = EDIT_TYPE_NONE;
+    pEditSlot[playerid] = -1;
     if (PlayerData[playerid][pLoggedIn])
     {
         SaveAccount(playerid);
@@ -2948,6 +3006,7 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                         SaveExtendedAccountFields(playerid);
                         AddBankHistory(playerid, "Penerbitan Kartu Debit BAA", -fee);
                         SyncPlayerHud(playerid);
+                        SyncPlayerBankCef(playerid);
                         SendBankResultCef(playerid, true, "Kartu Terbit", fee, refCode, "Kartu Debit BAA aktif & siap dipakai di ATM dan Mobile Banking!");
                     }
                     else if (!strcmp(act, "verify_pin", true))
@@ -2972,6 +3031,7 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                             return SendBankResultCef(playerid, false, "Reset PIN", 0, refCode, "PIN baru wajib 6 digit angka!");
                         format(pBankPin[playerid], 16, "%s", newPin);
                         SaveExtendedAccountFields(playerid);
+                        SyncPlayerBankCef(playerid);
                         SendBankResultCef(playerid, true, "Reset PIN", 0, refCode, "PIN ATM baru berhasil disimpan!");
                     }
                     else if (!strcmp(act, "replace_card", true))
@@ -2988,6 +3048,7 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                         format(pBankCardNum[playerid], 24, "6032 1523 %04d %04d", 1000 + random(8999), 1000 + random(8999));
                         SaveExtendedAccountFields(playerid);
                         AddBankHistory(playerid, "Ganti/Upgrade Kartu BAA", -fee);
+                        SyncPlayerBankCef(playerid);
                         SendBankResultCef(playerid, true, "Ganti Kartu", fee, refCode, "Kartu baru berhasil diterbitkan!");
                     }
                     else if (amt <= 0)
@@ -4239,15 +4300,37 @@ public OnPlayerCommandText(playerid, cmdtext[])
     }
     if (!strcmp(cmd, "/stats", true))
     {
-        new name[MAX_PLAYER_NAME], cashStr[28], bankStr[28], msg[160];
+        new name[MAX_PLAYER_NAME], cashStr[28], bankStr[28], dlg[1024], vehCnt = 0;
         GetPlayerName(playerid, name, sizeof(name));
         FormatRupiah(PlayerData[playerid][pMoney], cashStr, sizeof(cashStr));
         FormatRupiah(PlayerData[playerid][pBank], bankStr, sizeof(bankStr));
-        format(msg, sizeof(msg), "[STATS] %s | HP: %s | Tunai: %s | Bank: %s", name, PlayerData[playerid][pPhoneNumber], cashStr, bankStr);
-        SendClientMessage(playerid, 0x38BDF8FF, msg);
-        format(msg, sizeof(msg), "[STATUS] Lapar: %d%% | Haus: %d%% | Tidur: %d%% | Stres: %d%%",
-               PlayerData[playerid][pHunger], PlayerData[playerid][pThirst], PlayerData[playerid][pSleep], PlayerData[playerid][pStress]);
-        SendClientMessage(playerid, 0xA3E635FF, msg);
+        for (new s = 0; s < MAX_VEH_PER_PLAYER; s++) if (gPlayerVeh[playerid][s][pvExists]) vehCnt++;
+        new fId = PlayerData[playerid][pFaction];
+        if (fId < 0 || fId >= sizeof(gFactionNames)) fId = 0;
+        new line[160], genderStr[12], cardStr[16], dutyStr[12], ktaStr[8], bpjsStr[8], sksStr[8], icDisp[32], dobDisp[16], bpDisp[32];
+        if (pGender[playerid]) format(genderStr, sizeof(genderStr), "Wanita"); else format(genderStr, sizeof(genderStr), "Pria");
+        if (pHasBankCard[playerid]) format(cardStr, sizeof(cardStr), "AKTIF"); else format(cardStr, sizeof(cardStr), "Belum Ada");
+        if (PlayerData[playerid][pFactionDuty]) format(dutyStr, sizeof(dutyStr), "ON DUTY"); else format(dutyStr, sizeof(dutyStr), "OFF DUTY");
+        if (PlayerData[playerid][pHasKTA]) format(ktaStr, sizeof(ktaStr), "YA"); else format(ktaStr, sizeof(ktaStr), "TIDAK");
+        if (PlayerData[playerid][pHasBPJS]) format(bpjsStr, sizeof(bpjsStr), "YA"); else format(bpjsStr, sizeof(bpjsStr), "TIDAK");
+        if (PlayerData[playerid][pHasSKS]) format(sksStr, sizeof(sksStr), "YA"); else format(sksStr, sizeof(sksStr), "TIDAK");
+        if (pIcName[playerid][0]) format(icDisp, sizeof(icDisp), "%s", pIcName[playerid]); else format(icDisp, sizeof(icDisp), "%s", name);
+        if (pDob[playerid][0]) format(dobDisp, sizeof(dobDisp), "%s", pDob[playerid]); else format(dobDisp, sizeof(dobDisp), "-");
+        if (pBirthplace[playerid][0]) format(bpDisp, sizeof(bpDisp), "%s", pBirthplace[playerid]); else format(bpDisp, sizeof(bpDisp), "-");
+        dlg[0] = EOS;
+        format(line, sizeof(line), "{38BDF8}=== STATISTIK KARAKTER ==={FFFFFF}\nUCP\t\t: %s\nNama IC\t\t: %s (ID: %d)\n", pUcpName[playerid], icDisp, playerid);
+        strcat(dlg, line);
+        format(line, sizeof(line), "Gender\t\t: %s\nTgl Lahir\t\t: %s\nAsal Kota\t\t: %s\nNo. HP\t\t: %s\n\n", genderStr, dobDisp, bpDisp, PlayerData[playerid][pPhoneNumber]);
+        strcat(dlg, line);
+        format(line, sizeof(line), "{22C55E}=== KEUANGAN & BANK ==={FFFFFF}\nUang Tunai\t: %s\nSaldo Bank\t: %s\nNo. Rekening\t: %d\nKartu ATM\t: %s\n\n", cashStr, bankStr, PlayerData[playerid][pDbId] > 0 ? (270000 + PlayerData[playerid][pDbId]) : 0, cardStr);
+        strcat(dlg, line);
+        format(line, sizeof(line), "{FACC15}=== KONDISI & ROLEPLAY ==={FFFFFF}\nFraksi\t\t: %s (Rank %d | %s)\nAdmin Level\t: %d\n", gFactionNames[fId], PlayerData[playerid][pFactionRank], dutyStr, PlayerData[playerid][pAdminLevel]);
+        strcat(dlg, line);
+        format(line, sizeof(line), "Lapar/Haus\t: %d%% / %d%%\nTidur/Stres\t: %d%% / %d%%\nKendaraan\t: %d / %d unit\n", PlayerData[playerid][pHunger], PlayerData[playerid][pThirst], PlayerData[playerid][pSleep], PlayerData[playerid][pStress], vehCnt, MAX_VEH_PER_PLAYER);
+        strcat(dlg, line);
+        format(line, sizeof(line), "Dokumen\t\t: KTA [%s] | BPJS [%s] | SKS [%s]\nWarn / Jail\t: %d / %d dtk", ktaStr, bpjsStr, sksStr, pWarnCount[playerid], pJailSec[playerid]);
+        strcat(dlg, line);
+        ShowPlayerDialog(playerid, 9850, DIALOG_STYLE_MSGBOX, "Statistik Karakter", dlg, "Tutup", "");
         return 1;
     }
     if (!strcmp(cmd, "/unfreeze", true) || !strcmp(cmd, "/stuck", true))
@@ -4636,12 +4719,6 @@ public OnPlayerCommandText(playerid, cmdtext[])
         SendClientMessageToAll(0xFACC15FF, msg);
         return 1;
     }
-    if (!strcmp(cmd, "/ahelp", true))
-    {
-        SendClientMessage(playerid, 0x38BDF8FF, "[ADMIN] /aduty /a /goto /gethere /tpw /sethp /setarmor /givemoney /setdata");
-        SendClientMessage(playerid, 0x38BDF8FF, "[ADMIN] /veh /destroyveh /respawnallveh /setfaction /createatm /deleteatm /kick");
-        return 1;
-    }
     if (!strcmp(cmd, "/tpw", true))
     {
         if (!RequireStaff(playerid, STAFF_ADMIN)) return 1;
@@ -4689,7 +4766,7 @@ public OnPlayerCommandText(playerid, cmdtext[])
         if (PlayerData[playerid][pAdminLevel] <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Khusus Admin.");
         new tid = 0, fid = 0, rnk = 1;
         new spA = strfind(params, " ");
-        if (spA <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Gunakan: /setfaction [id] [0-5] [rank]");
+        if (spA <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Gunakan: /setfaction [id] [0-6] [rank]");
         new s1[8], s2[8], s3[8];
         strmid(s1, params, 0, spA, sizeof(s1));
         new rest[32];
@@ -4698,7 +4775,7 @@ public OnPlayerCommandText(playerid, cmdtext[])
         if (spB > 0) { strmid(s2, rest, 0, spB, sizeof(s2)); strmid(s3, rest, spB + 1, strlen(rest), sizeof(s3)); rnk = strval(s3); }
         else { format(s2, sizeof(s2), "%s", rest); }
         tid = strval(s1); fid = strval(s2);
-        if (!IsPlayerConnected(tid) || fid < 0 || fid >= sizeof(gFactionNames)) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] ID/Fraksi tidak valid (0=Warga 1=Polisi 2=EMS 3=Gov 4=Pedagang 5=Gojek).");
+        if (!IsPlayerConnected(tid) || fid < 0 || fid >= sizeof(gFactionNames)) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] ID/Fraksi tidak valid (0=Warga 1=Polisi 2=EMS 3=Gov 4=Pedagang 5=Gojek 6=Mekanik).");
         PlayerData[tid][pFaction] = fid;
         PlayerData[tid][pFactionRank] = rnk;
         SyncPlayerFactionCef(tid);
@@ -4743,15 +4820,66 @@ public OnPlayerCommandText(playerid, cmdtext[])
         SendClientMessage(playerid, 0x22C55EFF, "[ATM] Dynamic ATM baru berhasil dibuat!");
         return 1;
     }
+    if (!strcmp(cmd, "/listatm", true))
+    {
+        if (PlayerData[playerid][pAdminLevel] <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Khusus Admin.");
+        new dlg[1024], row[96], cnt = 0;
+        format(dlg, sizeof(dlg), "ID\tKoordinat\n");
+        for (new i = 0; i < MAX_ATMS; i++)
+        {
+            if (!gAtms[i][atmActive]) continue;
+            format(row, sizeof(row), "#%d\t%.1f, %.1f, %.1f\n",
+                gAtms[i][atmDbId] > 0 ? gAtms[i][atmDbId] : (i + 1),
+                gAtms[i][atmX], gAtms[i][atmY], gAtms[i][atmZ]);
+            if (strlen(dlg) + strlen(row) < sizeof(dlg) - 4) strcat(dlg, row);
+            cnt++;
+        }
+        if (!cnt) return SendClientMessage(playerid, 0x94A3B8FF, "[ATM] Belum ada ATM aktif.");
+        ShowPlayerDialog(playerid, 9852, DIALOG_STYLE_TABLIST_HEADERS, "Daftar Dynamic ATM", dlg, "Tutup", "");
+        return 1;
+    }
+    if (!strcmp(cmd, "/editatm", true))
+    {
+        if (PlayerData[playerid][pAdminLevel] < STAFF_ADMIN) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Khusus Admin.");
+        new atmSlot = -1;
+        if (strlen(params) > 0)
+        {
+            new id = strval(params);
+            atmSlot = FindAtmSlotByDbId(id);
+            if (atmSlot == -1 && id >= 1 && id <= MAX_ATMS && gAtms[id - 1][atmActive]) atmSlot = id - 1;
+        }
+        else atmSlot = FindNearestAtm(playerid, 8.0);
+        if (atmSlot == -1) return SendClientMessage(playerid, 0xEF4444FF, "[ATM] Gunakan: /editatm [id] (lihat /listatm) atau berdiri dekat ATM.");
+        StartPosEditor(playerid, EDIT_TYPE_ATM, atmSlot);
+        return 1;
+    }
     if (!strcmp(cmd, "/deleteatm", true))
     {
         if (PlayerData[playerid][pAdminLevel] <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Khusus Admin.");
-        new atmId = FindNearestAtm(playerid, 5.0);
-        if (atmId == -1) return SendClientMessage(playerid, 0xEF4444FF, "[ATM] Tidak ada ATM di dekatmu.");
+        new atmId = -1;
+        if (strlen(params) > 0)
+        {
+            new id = strval(params);
+            atmId = FindAtmSlotByDbId(id);
+            if (atmId == -1 && id >= 1 && id <= MAX_ATMS && gAtms[id - 1][atmActive]) atmId = id - 1;
+        }
+        else atmId = FindNearestAtm(playerid, 5.0);
+        if (atmId == -1) return SendClientMessage(playerid, 0xEF4444FF, "[ATM] Tidak ada ATM ditemukan (gunakan /deleteatm [id] atau /listatm).");
+        if (gDB != MYSQL_INVALID_HANDLE && mysql_errno(gDB) == 0 && gAtms[atmId][atmDbId] > 0)
+        {
+            new q[96];
+            mysql_format(gDB, q, sizeof(q), "DELETE FROM `dynamic_atms` WHERE `id`=%d", gAtms[atmId][atmDbId]);
+            mysql_tquery(gDB, q);
+        }
         gAtms[atmId][atmActive] = false;
-        DestroyObject(gAtms[atmId][atmObjId]);
-        Delete3DTextLabel(gAtms[atmId][atmLabel]);
-        SendClientMessage(playerid, 0xF59E0BFF, "[ATM] ATM berhasil dihapus.");
+        gAtms[atmId][atmDbId] = 0;
+        if (gAtms[atmId][atmObjId] != INVALID_OBJECT_ID) DestroyObject(gAtms[atmId][atmObjId]);
+        if (gAtms[atmId][atmPickupId] != -1) DestroyPickup(gAtms[atmId][atmPickupId]);
+        if (gAtms[atmId][atmLabel] != Text3D:INVALID_3DTEXT_ID) Delete3DTextLabel(gAtms[atmId][atmLabel]);
+        gAtms[atmId][atmObjId] = INVALID_OBJECT_ID;
+        gAtms[atmId][atmPickupId] = -1;
+        gAtms[atmId][atmLabel] = Text3D:INVALID_3DTEXT_ID;
+        SendClientMessage(playerid, 0xF59E0BFF, "[ATM] Dynamic ATM berhasil dihapus.");
         return 1;
     }
     if (!strcmp(cmd, "/goto", true))
@@ -4819,5 +4947,135 @@ public OnVehicleDeath(vehicleid, killerid)
 {
     #pragma unused killerid
     HandleVehicleDestroyed(vehicleid);
+    return 1;
+}
+
+// =====================================================================
+// Live Arrow-Key Dynamic Position Editor (Atas/Bawah/Kiri/Kanan/Z/Y/N)
+// =====================================================================
+public StartPosEditor(playerid, editType, slot)
+{
+    if (pEditTimer[playerid] != 0)
+    {
+        KillTimer(pEditTimer[playerid]);
+        pEditTimer[playerid] = 0;
+    }
+    pEditType[playerid] = editType;
+    pEditSlot[playerid] = slot;
+    if (editType == EDIT_TYPE_ATM)
+    {
+        pEditOrigX[playerid] = gAtms[slot][atmX];
+        pEditOrigY[playerid] = gAtms[slot][atmY];
+        pEditOrigZ[playerid] = gAtms[slot][atmZ];
+    }
+    else if (editType == EDIT_TYPE_GARKOT)
+    {
+        pEditOrigX[playerid] = gGarkots[slot][gkX];
+        pEditOrigY[playerid] = gGarkots[slot][gkY];
+        pEditOrigZ[playerid] = gGarkots[slot][gkZ];
+    }
+    pEditCurX[playerid] = pEditOrigX[playerid];
+    pEditCurY[playerid] = pEditOrigY[playerid];
+    pEditCurZ[playerid] = pEditOrigZ[playerid];
+    TogglePlayerControllable(playerid, false);
+    pEditTimer[playerid] = SetTimerEx("OnPosEditorTick", 120, true, "i", playerid);
+    SendClientMessage(playerid, 0x38BDF8FF, "[EDITOR] Gunakan Panah Atas/Bawah/Kiri/Kanan untuk geser X/Y | Spasi/Jump = Z+ | Crouch/C = Z- | Y = SIMPAN | N = BATAL.");
+    return 1;
+}
+
+public OnPosEditorTick(playerid)
+{
+    if (!IsPlayerConnected(playerid) || pEditType[playerid] == EDIT_TYPE_NONE)
+    {
+        if (pEditTimer[playerid] != 0) { KillTimer(pEditTimer[playerid]); pEditTimer[playerid] = 0; }
+        return 1;
+    }
+    new KEY:keys, ud, lr;
+    GetPlayerKeys(playerid, keys, ud, lr);
+    new slot = pEditSlot[playerid];
+    new bool:moved = false;
+    new Float:step = 0.25;
+    if (ud < 0) { pEditCurY[playerid] += step; moved = true; }
+    else if (ud > 0) { pEditCurY[playerid] -= step; moved = true; }
+    if (lr < 0) { pEditCurX[playerid] -= step; moved = true; }
+    else if (lr > 0) { pEditCurX[playerid] += step; moved = true; }
+    if (keys & KEY_JUMP) { pEditCurZ[playerid] += step; moved = true; }
+    else if (keys & KEY_CROUCH) { pEditCurZ[playerid] -= step; moved = true; }
+
+    if (moved)
+    {
+        if (pEditType[playerid] == EDIT_TYPE_ATM)
+        {
+            gAtms[slot][atmX] = pEditCurX[playerid];
+            gAtms[slot][atmY] = pEditCurY[playerid];
+            gAtms[slot][atmZ] = pEditCurZ[playerid];
+            UpdateAtmVisual(slot);
+        }
+        else if (pEditType[playerid] == EDIT_TYPE_GARKOT)
+        {
+            gGarkots[slot][gkX] = pEditCurX[playerid];
+            gGarkots[slot][gkY] = pEditCurY[playerid];
+            gGarkots[slot][gkZ] = pEditCurZ[playerid];
+            if (gGarkots[slot][gkPickupId] != -1) DestroyPickup(gGarkots[slot][gkPickupId]);
+            gGarkots[slot][gkPickupId] = CreatePickup(1318, 1, pEditCurX[playerid], pEditCurY[playerid], pEditCurZ[playerid], gGarkots[slot][gkVw]);
+            UpdateGarkotLabel(slot);
+        }
+    }
+
+    new gt[128], dispId = 0, editLbl[12];
+    if (pEditType[playerid] == EDIT_TYPE_ATM) { dispId = gAtms[slot][atmDbId] > 0 ? gAtms[slot][atmDbId] : (slot + 1); format(editLbl, sizeof(editLbl), "ATM"); }
+    else { dispId = gGarkots[slot][gkDbId] > 0 ? gGarkots[slot][gkDbId] : (slot + 1); format(editLbl, sizeof(editLbl), "GARKOT"); }
+    format(gt, sizeof(gt), "~b~EDIT %s #%d~n~~w~X: %.2f  Y: %.2f  Z: %.2f~n~~g~Y=SIMPAN  ~r~N=BATAL",
+        editLbl, dispId, pEditCurX[playerid], pEditCurY[playerid], pEditCurZ[playerid]);
+    GameTextForPlayer(playerid, gt, 350, 3);
+
+    if (keys & KEY_YES)
+    {
+        if (pEditType[playerid] == EDIT_TYPE_ATM && gDB != MYSQL_INVALID_HANDLE && mysql_errno(gDB) == 0 && gAtms[slot][atmDbId] > 0)
+        {
+            new q[160];
+            mysql_format(gDB, q, sizeof(q), "UPDATE `dynamic_atms` SET `x`=%f,`y`=%f,`z`=%f WHERE `id`=%d",
+                pEditCurX[playerid], pEditCurY[playerid], pEditCurZ[playerid], gAtms[slot][atmDbId]);
+            mysql_tquery(gDB, q);
+        }
+        else if (pEditType[playerid] == EDIT_TYPE_GARKOT && gDB != MYSQL_INVALID_HANDLE && mysql_errno(gDB) == 0 && gGarkots[slot][gkDbId] > 0)
+        {
+            new q[160];
+            mysql_format(gDB, q, sizeof(q), "UPDATE `dynamic_garkot` SET `x`=%f,`y`=%f,`z`=%f WHERE `id`=%d",
+                pEditCurX[playerid], pEditCurY[playerid], pEditCurZ[playerid], gGarkots[slot][gkDbId]);
+            mysql_tquery(gDB, q);
+        }
+        KillTimer(pEditTimer[playerid]);
+        pEditTimer[playerid] = 0;
+        pEditType[playerid] = EDIT_TYPE_NONE;
+        pEditSlot[playerid] = -1;
+        TogglePlayerControllable(playerid, true);
+        SendClientMessage(playerid, 0x22C55EFF, "[EDITOR] Posisi baru berhasil DISIMPAN ke database!");
+    }
+    else if (keys & KEY_NO)
+    {
+        if (pEditType[playerid] == EDIT_TYPE_ATM)
+        {
+            gAtms[slot][atmX] = pEditOrigX[playerid];
+            gAtms[slot][atmY] = pEditOrigY[playerid];
+            gAtms[slot][atmZ] = pEditOrigZ[playerid];
+            UpdateAtmVisual(slot);
+        }
+        else if (pEditType[playerid] == EDIT_TYPE_GARKOT)
+        {
+            gGarkots[slot][gkX] = pEditOrigX[playerid];
+            gGarkots[slot][gkY] = pEditOrigY[playerid];
+            gGarkots[slot][gkZ] = pEditOrigZ[playerid];
+            if (gGarkots[slot][gkPickupId] != -1) DestroyPickup(gGarkots[slot][gkPickupId]);
+            gGarkots[slot][gkPickupId] = CreatePickup(1318, 1, pEditOrigX[playerid], pEditOrigY[playerid], pEditOrigZ[playerid], gGarkots[slot][gkVw]);
+            UpdateGarkotLabel(slot);
+        }
+        KillTimer(pEditTimer[playerid]);
+        pEditTimer[playerid] = 0;
+        pEditType[playerid] = EDIT_TYPE_NONE;
+        pEditSlot[playerid] = -1;
+        TogglePlayerControllable(playerid, true);
+        SendClientMessage(playerid, 0xF59E0BFF, "[EDITOR] Edit dibatalkan, posisi dikembalikan.");
+    }
     return 1;
 }

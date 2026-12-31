@@ -226,7 +226,7 @@ stock UpdateGarkotLabel(slot)
     }
     new lbl[160];
     format(lbl, sizeof(lbl),
-        "{38BDF8}[GARKOT #%d — %s]\n{FFFFFF}Kapasitas: %d Slot\n{FACC15}Tekan Y untuk Simpan / Ambil Kendaraan",
+        "{38BDF8}[GARKOT #%d - %s]\n{FFFFFF}Kapasitas: %d Slot\n{FACC15}Klakson (H) / Y: Simpan  |  Y (Jalan): Ambil",
         gGarkots[slot][gkDbId] > 0 ? gGarkots[slot][gkDbId] : (slot + 1),
         gGarkots[slot][gkName],
         gGarkots[slot][gkCapacity]);
@@ -257,7 +257,7 @@ stock CreateGarkotEntry(dbId, const name[], Float:x, Float:y, Float:z, Float:sx,
     gGarkots[slot][gkVw] = vw;
     gGarkots[slot][gkInt] = interior;
     gGarkots[slot][gkCapacity] = (capacity > 0) ? capacity : 50;
-    gGarkots[slot][gkPickupId] = CreatePickup(19134, 1, x, y, z, vw);
+    gGarkots[slot][gkPickupId] = CreatePickup(1318, 1, x, y, z, vw);
     gGarkots[slot][gkLabel] = Text3D:INVALID_3DTEXT_ID;
     UpdateGarkotLabel(slot);
     return slot;
@@ -286,7 +286,7 @@ public InitInsuranceSpots()
 {
     for (new i = 0; i < sizeof(gInsuranceSpots); i++)
     {
-        gInsurancePickups[i] = CreatePickup(1274, 1, gInsuranceSpots[i][inX], gInsuranceSpots[i][inY], gInsuranceSpots[i][inZ], 0);
+        gInsurancePickups[i] = CreatePickup(1318, 1, gInsuranceSpots[i][inX], gInsuranceSpots[i][inY], gInsuranceSpots[i][inZ], 0);
         new lbl[140];
         format(lbl, sizeof(lbl),
             "{22C55E}[KANTOR ASURANSI]\n{FFFFFF}%s\n{FACC15}Tekan Y untuk Klaim / Beli Slot Asuransi",
@@ -819,7 +819,7 @@ public OpenMyVehDialog(playerid)
 // =====================================================================
 public bool:HandleVehicleStoreAtGarkot(playerid)
 {
-    new gkSlot = FindNearestGarkot(playerid, 8.5);
+    new gkSlot = FindNearestGarkot(playerid, 5.5);
     if (gkSlot == -1) return false;
     OpenGarkotDialog(playerid, gkSlot);
     return true;
@@ -827,13 +827,13 @@ public bool:HandleVehicleStoreAtGarkot(playerid)
 
 public bool:HandleVehicleKeyY(playerid)
 {
-    new gkSlot = FindNearestGarkot(playerid, 5.5);
+    new gkSlot = FindNearestGarkot(playerid, 2.5);
     if (gkSlot != -1)
     {
         OpenGarkotDialog(playerid, gkSlot);
         return true;
     }
-    new insuIdx = FindNearestInsuranceSpot(playerid, 4.0);
+    new insuIdx = FindNearestInsuranceSpot(playerid, 2.0);
     if (insuIdx != -1)
     {
         OpenInsuranceDialog(playerid, insuIdx);
@@ -1301,6 +1301,23 @@ stock bool:HandleVehicleRpCommands(playerid, const cmd[], const params[])
             mysql_tquery(gDB, q);
         }
         SendClientMessage(playerid, 0x22C55EFF, "[GARKOT] Titik spawn keluar kendaraan berhasil diperbarui!");
+        return true;
+    }
+    if (!strcmp(cmd, "/editgarkot", true))
+    {
+        if (PlayerData[playerid][pAdminLevel] < STAFF_ADMIN)
+            return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Akses ditolak."), true;
+        new slot = -1;
+        if (strlen(params) > 0)
+        {
+            new id = strval(params);
+            slot = FindGarkotSlotByDbId(id);
+            if (slot == -1 && id >= 1 && id <= MAX_GARKOT && gGarkots[id - 1][gkActive]) slot = id - 1;
+        }
+        else slot = FindNearestGarkot(playerid, 8.0);
+        if (slot == -1)
+            return SendClientMessage(playerid, 0xEF4444FF, "[GARKOT] Gunakan: /editgarkot [id] (lihat /garkotlist) atau berdiri dekat garkot."), true;
+        StartPosEditor(playerid, EDIT_TYPE_GARKOT, slot);
         return true;
     }
     if (!strcmp(cmd, "/delgarkot", true))

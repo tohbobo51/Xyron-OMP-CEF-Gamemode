@@ -350,6 +350,7 @@ public OnPlayerRpSecondTick()
         }
 
         // 2. Jail countdown
+        if (pMutedSec[i] > 0) pMutedSec[i]--;
         if (pJailSec[i] > 0)
         {
             pJailSec[i]--;

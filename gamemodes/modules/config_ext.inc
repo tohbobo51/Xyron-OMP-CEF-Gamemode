@@ -61,11 +61,11 @@ enum eZoneDef {
 };
 
 new const gZones[][eZoneDef] = {
-    { "Rumah Sakit All Saints",   1172.0, -1323.0, 15.4, 55.0, true },
-    { "Bank Pusat Los Santos",    1462.0, -1011.0, 26.8, 45.0, true },
+    { "Rumah Sakit (EMS)",        1919.5,   602.4, 10.8, 55.0, true },
+    { "Bank Asia Afrika Pusat",   1461.2, -1012.0, 26.8, 45.0, true },
     { "Bandara LSIA",             1642.6, -2241.2, 13.5, 75.0, true },
-    { "Kantor Polisi Pershing",   1554.0, -1675.0, 16.2, 50.0, true },
-    { "Balai Kota Los Santos",    1481.0, -1771.0, 18.8, 45.0, true },
+    { "Markas Polisi (SAPD)",      956.1,  2468.8, 10.9, 55.0, true },
+    { "Balai Kota",               1122.8, -2037.0, 69.9, 55.0, true },
     { "Ganton Red Zone",          2225.0, -1722.0, 13.5, 65.0, false },
     { "Pasar Gelap East Beach",   2770.0, -1628.0, 12.1, 45.0, false },
     { "Gudang Gelap Ocean Docks", 2515.0, -2420.0, 13.6, 50.0, false }
@@ -203,8 +203,7 @@ enum eBankTellerSpot {
     Float:btZ
 };
 stock const gBankTellerSpots[][eBankTellerSpot] = {
-    {"Teller Bank Asia Afrika Pusat", 1461.2, -1012.0, 26.8},
-    {"Cabang BAA Pershing Square",    1485.0, -1740.0, 15.4}
+    {"Teller Bank Asia Afrika Pusat", 1461.2, -1012.0, 26.8}
 };
 
 // Forward declarations for modular callbacks
@@ -245,9 +244,7 @@ enum eInsuranceSpot {
 };
 
 stock const gInsuranceSpots[][eInsuranceSpot] = {
-    { "Kantor Asuransi Pusat LS",  1449.5, -1011.2, 26.8 },
-    { "Kantor Asuransi Market",    1142.8, -1415.0, 13.6 },
-    { "Kantor Asuransi El Corona", 1802.2, -2076.5, 13.6 }
+    { "Kantor Asuransi Pusat LS",  1449.5, -1011.2, 26.8 }
 };
 
 forward OnAuthResendTimer(playerid, attempt);
@@ -258,6 +255,24 @@ forward OnDealerVehInserted(playerid, vid, slot);
 forward InitGarkotSystem();
 forward LoadDynamicGarkot();
 forward InitInsuranceSpots();
+forward OnPosEditorTick(playerid);
+forward StartPosEditor(playerid, editType, slot);
+
+#define EDIT_TYPE_NONE          0
+#define EDIT_TYPE_ATM           1
+#define EDIT_TYPE_GARKOT        2
+
+new pEditType[MAX_PLAYERS];
+new pEditSlot[MAX_PLAYERS];
+new pEditTimer[MAX_PLAYERS];
+new Float:pEditOrigX[MAX_PLAYERS];
+new Float:pEditOrigY[MAX_PLAYERS];
+new Float:pEditOrigZ[MAX_PLAYERS];
+new Float:pEditCurX[MAX_PLAYERS];
+new Float:pEditCurY[MAX_PLAYERS];
+new Float:pEditCurZ[MAX_PLAYERS];
+new pMutedSec[MAX_PLAYERS];
+new pWarnCount[MAX_PLAYERS];
 forward LoadPlayerVehicles(playerid);
 forward DespawnAndSavePlayerVehicles(playerid);
 forward bool:HandleVehicleKeyY(playerid);

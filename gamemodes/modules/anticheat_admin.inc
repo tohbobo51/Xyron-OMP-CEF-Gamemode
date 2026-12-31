@@ -298,6 +298,282 @@ stock bool:HandleAdminModCommands(playerid, const cmd[], const params[])
         SendClientMessageToAll(0xFACC15FF, gMaintenanceMode ? "[SERVER] Mode pemeliharaan AKTIF. Login pemain baru ditutup." : "[SERVER] Mode pemeliharaan NONAKTIF. Server dibuka.");
         return true;
     }
+    if (!strcmp(cmd, "/ahelp", true))
+    {
+        if (!RequireStaff(playerid, STAFF_HELPER)) return true;
+        new dlg[1400], line[180];
+        dlg[0] = EOS;
+        format(line, sizeof(line), "{38BDF8}=== BANTUAN ADMIN (Level Anda: %d) ==={FFFFFF}\n\n", PlayerData[playerid][pAdminLevel]);
+        strcat(dlg, line);
+        strcat(dlg, "{22C55E}[HELPER - Lv 1]{FFFFFF}\n/aduty /a [pesan] /reports /acceptreport [no] /clearreports\n/stats /ahelp\n\n");
+        if (PlayerData[playerid][pAdminLevel] >= STAFF_MOD)
+            strcat(dlg, "{FACC15}[MODERATOR - Lv 2]{FFFFFF}\n/goto [id] /gethere [id] /spec [id] /specoff\n/freeze [id] /unfreeze [id] /slap [id] /aheal [id] /revive [id]\n/kick [id] [alasan] /ajail [id] [dtk] /aunjail [id]\n/mute [id] [dtk] /unmute [id] /warn [id] [alasan]\n\n");
+        if (PlayerData[playerid][pAdminLevel] >= STAFF_ADMIN)
+            strcat(dlg, "{FB923C}[ADMIN - Lv 3]{FFFFFF}\n/tpw [x y z] /announce [teks] /weather [id] /time [jam]\n/sethp [id] [hp] /setarmour [id] [ar] /setskin [id] [skin]\n/setmoney [id] [rp] /setbank [id] [rp] /setfaction [id] [0-6] [rank]\n/giveweapon [id] [wep] [ammo] /disarm [id]\n/veh [model] /fixveh /destroyveh /respawnallveh\n/ban [id] [alasan] /unban [user]\n/createatm /editatm [id] /deleteatm [id] /listatm\n/creategarkot [nama] /editgarkot [id] /setgarkotspawn [id] /delgarkot [id] /garkotlist\n\n");
+        if (PlayerData[playerid][pAdminLevel] >= STAFF_OWNER)
+            strcat(dlg, "{EF4444}[OWNER - Lv 4]{FFFFFF}\n/setadmin [id] [0-4] /maintenance /setminapk [ver]\n");
+        ShowPlayerDialog(playerid, 9851, DIALOG_STYLE_MSGBOX, "Admin Help (/ahelp)", dlg, "Tutup", "");
+        return true;
+    }
+    if (!strcmp(cmd, "/setadmin", true))
+    {
+        if (!RequireStaff(playerid, STAFF_OWNER)) return true;
+        new tid, lvlStr[16];
+        if (!sscanf_two_int_str(params, tid, lvlStr, sizeof(lvlStr)) || !strlen(lvlStr))
+            return SendClientMessage(playerid, 0xEF4444FF, "[OWNER] Gunakan: /setadmin [id] [0-4]"), true;
+        new lvl = strval(lvlStr);
+        if (!IsPlayerConnected(tid) || lvl < 0 || lvl > 4)
+            return SendClientMessage(playerid, 0xEF4444FF, "[OWNER] ID atau level tidak valid (0-4)."), true;
+        PlayerData[tid][pAdminLevel] = lvl;
+        SaveExtendedAccountFields(tid);
+        new msg[112];
+        format(msg, sizeof(msg), "[OWNER] Admin level ID %d diubah menjadi %d.", tid, lvl);
+        SendClientMessage(playerid, 0x22C55EFF, msg);
+        format(msg, sizeof(msg), "[STAFF] Admin level kamu diubah menjadi %d oleh Owner.", lvl);
+        SendClientMessage(tid, 0x38BDF8FF, msg);
+        return true;
+    }
+    if (!strcmp(cmd, "/acceptreport", true))
+    {
+        if (!RequireStaff(playerid, STAFF_HELPER)) return true;
+        new idx = strval(params) - 1;
+        if (idx < 0 || idx >= gReportCount)
+            return SendClientMessage(playerid, 0xEF4444FF, "[REPORT] Gunakan: /acceptreport [nomor laporan di /reports]"), true;
+        new tid = gReportTarget[idx], aname[MAX_PLAYER_NAME], msg[140];
+        GetPlayerName(playerid, aname, sizeof(aname));
+        if (IsPlayerConnected(tid))
+        {
+            format(msg, sizeof(msg), "[REPORT] Staf %s menangani laporanmu.", aname);
+            SendClientMessage(tid, 0x22C55EFF, msg);
+        }
+        format(msg, sizeof(msg), "[REPORT] Kamu menerima laporan #%d dari %s.", idx + 1, gReportFrom[idx]);
+        SendClientMessage(playerid, 0x22C55EFF, msg);
+        for (new i = idx; i < gReportCount - 1; i++)
+        {
+            format(gReportFrom[i], MAX_PLAYER_NAME, "%s", gReportFrom[i + 1]);
+            gReportTarget[i] = gReportTarget[i + 1];
+            format(gReportText[i], 96, "%s", gReportText[i + 1]);
+        }
+        gReportCount--;
+        return true;
+    }
+    if (!strcmp(cmd, "/clearreports", true))
+    {
+        if (!RequireStaff(playerid, STAFF_MOD)) return true;
+        gReportCount = 0;
+        SendClientMessage(playerid, 0x22C55EFF, "[REPORT] Semua antrean laporan dibersihkan.");
+        return true;
+    }
+    if (!strcmp(cmd, "/slap", true))
+    {
+        if (!RequireStaff(playerid, STAFF_MOD)) return true;
+        new tid = strval(params);
+        if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[STAFF] Gunakan: /slap [id]"), true;
+        new Float:sx, Float:sy, Float:sz;
+        GetPlayerPos(tid, sx, sy, sz);
+        SetPlayerPos(tid, sx, sy, sz + 5.0);
+        SendClientMessage(playerid, 0x22C55EFF, "[STAFF] Pemain berhasil di-slap.");
+        SendClientMessage(tid, 0xF59E0BFF, "[STAFF] Kamu di-slap oleh staf.");
+        return true;
+    }
+    if (!strcmp(cmd, "/aheal", true) || !strcmp(cmd, "/revive", true))
+    {
+        if (!RequireStaff(playerid, STAFF_MOD)) return true;
+        new tid = strlen(params) ? strval(params) : playerid;
+        if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[STAFF] ID tidak valid."), true;
+        SetPlayerHealth(tid, 100.0);
+        PlayerData[tid][pHunger] = 100;
+        PlayerData[tid][pThirst] = 100;
+        PlayerData[tid][pSleep] = 100;
+        PlayerData[tid][pStress] = 0;
+        pDowned[tid] = false;
+        pDownedSec[tid] = 0;
+        ClearAnimations(tid);
+        TogglePlayerControllable(tid, true);
+        SyncPlayerHud(tid);
+        SendClientMessage(tid, 0x22C55EFF, "[STAFF] Kamu disembuhkan penuh oleh staf.");
+        SendClientMessage(playerid, 0x22C55EFF, "[STAFF] Pemain berhasil disembuhkan/revive.");
+        return true;
+    }
+    if (!strcmp(cmd, "/sethp", true))
+    {
+        if (!RequireStaff(playerid, STAFF_ADMIN)) return true;
+        new tid, hpStr[16];
+        if (!sscanf_two_int_str(params, tid, hpStr, sizeof(hpStr)) || !strlen(hpStr))
+            return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Gunakan: /sethp [id] [hp]"), true;
+        if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] ID tidak valid."), true;
+        SetPlayerHealth(tid, floatstr(hpStr));
+        SendClientMessage(playerid, 0x22C55EFF, "[ADMIN] HP pemain diperbarui.");
+        return true;
+    }
+    if (!strcmp(cmd, "/setarmour", true))
+    {
+        if (!RequireStaff(playerid, STAFF_ADMIN)) return true;
+        new tid, arStr[16];
+        if (!sscanf_two_int_str(params, tid, arStr, sizeof(arStr)) || !strlen(arStr))
+            return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Gunakan: /setarmour [id] [armour]"), true;
+        if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] ID tidak valid."), true;
+        SetPlayerArmour(tid, floatstr(arStr));
+        SendClientMessage(playerid, 0x22C55EFF, "[ADMIN] Armour pemain diperbarui.");
+        return true;
+    }
+    if (!strcmp(cmd, "/setskin", true))
+    {
+        if (!RequireStaff(playerid, STAFF_ADMIN)) return true;
+        new tid, skinStr[16];
+        if (!sscanf_two_int_str(params, tid, skinStr, sizeof(skinStr)) || !strlen(skinStr))
+            return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Gunakan: /setskin [id] [0-311]"), true;
+        new sk = strval(skinStr);
+        if (!IsPlayerConnected(tid) || sk < 0 || sk > 311)
+            return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] ID atau skin tidak valid."), true;
+        SetPlayerSkin(tid, sk);
+        PlayerData[tid][pSkin] = sk;
+        SendClientMessage(playerid, 0x22C55EFF, "[ADMIN] Skin pemain diperbarui.");
+        return true;
+    }
+    if (!strcmp(cmd, "/setmoney", true))
+    {
+        if (!RequireStaff(playerid, STAFF_ADMIN)) return true;
+        new tid, amtStr[24];
+        if (!sscanf_two_int_str(params, tid, amtStr, sizeof(amtStr)) || !strlen(amtStr))
+            return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Gunakan: /setmoney [id] [jumlah]"), true;
+        if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] ID tidak valid."), true;
+        PlayerData[tid][pMoney] = strval(amtStr);
+        ResetPlayerMoney(tid);
+        GivePlayerMoney(tid, PlayerData[tid][pMoney]);
+        SyncPlayerHud(tid);
+        SendClientMessage(playerid, 0x22C55EFF, "[ADMIN] Uang tunai pemain diperbarui.");
+        return true;
+    }
+    if (!strcmp(cmd, "/setbank", true))
+    {
+        if (!RequireStaff(playerid, STAFF_ADMIN)) return true;
+        new tid, amtStr[24];
+        if (!sscanf_two_int_str(params, tid, amtStr, sizeof(amtStr)) || !strlen(amtStr))
+            return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Gunakan: /setbank [id] [jumlah]"), true;
+        if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] ID tidak valid."), true;
+        PlayerData[tid][pBank] = strval(amtStr);
+        SyncPlayerBankCef(tid);
+        SyncPlayerHud(tid);
+        SendClientMessage(playerid, 0x22C55EFF, "[ADMIN] Saldo bank pemain diperbarui.");
+        return true;
+    }
+    if (!strcmp(cmd, "/giveweapon", true))
+    {
+        if (!RequireStaff(playerid, STAFF_ADMIN)) return true;
+        new tid, rest[32];
+        if (!sscanf_two_int_str(params, tid, rest, sizeof(rest)) || !strlen(rest))
+            return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Gunakan: /giveweapon [id] [weapon_id] [ammo]"), true;
+        if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] ID tidak valid."), true;
+        new wep = 0, ammoStr[16], ammo = 120;
+        sscanf_two_int_str(rest, wep, ammoStr, sizeof(ammoStr));
+        if (strlen(ammoStr)) ammo = strval(ammoStr);
+        GivePlayerWeapon(tid, WEAPON:wep, ammo);
+        SendClientMessage(playerid, 0x22C55EFF, "[ADMIN] Senjata diberikan.");
+        return true;
+    }
+    if (!strcmp(cmd, "/disarm", true))
+    {
+        if (!RequireStaff(playerid, STAFF_ADMIN)) return true;
+        new tid = strval(params);
+        if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Gunakan: /disarm [id]"), true;
+        ResetPlayerWeapons(tid);
+        SendClientMessage(playerid, 0x22C55EFF, "[ADMIN] Senjata pemain dihapus.");
+        SendClientMessage(tid, 0xF59E0BFF, "[ADMIN] Semua senjatamu dihapus oleh admin.");
+        return true;
+    }
+    if (!strcmp(cmd, "/fixveh", true))
+    {
+        if (!RequireStaff(playerid, STAFF_ADMIN)) return true;
+        if (!IsPlayerInAnyVehicle(playerid)) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Masuk ke kendaraan terlebih dahulu."), true;
+        new vid = GetPlayerVehicleID(playerid);
+        RepairVehicle(vid);
+        SetVehicleHealth(vid, 1000.0);
+        gVehFuel[vid] = 100;
+        SendClientMessage(playerid, 0x22C55EFF, "[ADMIN] Kendaraan diperbaiki penuh & bensin 100%.");
+        return true;
+    }
+    if (!strcmp(cmd, "/ajail", true))
+    {
+        if (!RequireStaff(playerid, STAFF_MOD)) return true;
+        new tid, secStr[16];
+        if (!sscanf_two_int_str(params, tid, secStr, sizeof(secStr)) || !strlen(secStr))
+            return SendClientMessage(playerid, 0xEF4444FF, "[STAFF] Gunakan: /ajail [id] [detik]"), true;
+        new sec = strval(secStr);
+        if (!IsPlayerConnected(tid) || sec <= 0) return SendClientMessage(playerid, 0xEF4444FF, "[STAFF] ID atau durasi tidak valid."), true;
+        pJailSec[tid] = sec;
+        SetPlayerInterior(tid, 6);
+        SetPlayerVirtualWorld(tid, 99);
+        SetPlayerPos(tid, 264.6, 77.6, 1001.0);
+        SendClientMessage(playerid, 0x22C55EFF, "[STAFF] Pemain dimasukkan ke admin jail.");
+        SendClientMessage(tid, 0xEF4444FF, "[STAFF] Kamu dipenjara sementara oleh admin.");
+        return true;
+    }
+    if (!strcmp(cmd, "/aunjail", true))
+    {
+        if (!RequireStaff(playerid, STAFF_MOD)) return true;
+        new tid = strval(params);
+        if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[STAFF] Gunakan: /aunjail [id]"), true;
+        pJailSec[tid] = 0;
+        SetPlayerInterior(tid, 0);
+        SetPlayerVirtualWorld(tid, 0);
+        SetPlayerPos(tid, 956.1, 2468.8, 10.9);
+        SendClientMessage(playerid, 0x22C55EFF, "[STAFF] Pemain dibebaskan dari jail.");
+        SendClientMessage(tid, 0x22C55EFF, "[STAFF] Kamu dibebaskan dari jail oleh admin.");
+        return true;
+    }
+    if (!strcmp(cmd, "/mute", true))
+    {
+        if (!RequireStaff(playerid, STAFF_MOD)) return true;
+        new tid, secStr[16];
+        if (!sscanf_two_int_str(params, tid, secStr, sizeof(secStr)) || !strlen(secStr))
+            return SendClientMessage(playerid, 0xEF4444FF, "[STAFF] Gunakan: /mute [id] [detik]"), true;
+        if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[STAFF] ID tidak valid."), true;
+        pMutedSec[tid] = strval(secStr);
+        SendClientMessage(playerid, 0x22C55EFF, "[STAFF] Pemain berhasil di-mute.");
+        SendClientMessage(tid, 0xEF4444FF, "[STAFF] Kamu di-mute sementara oleh admin.");
+        return true;
+    }
+    if (!strcmp(cmd, "/unmute", true))
+    {
+        if (!RequireStaff(playerid, STAFF_MOD)) return true;
+        new tid = strval(params);
+        if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[STAFF] Gunakan: /unmute [id]"), true;
+        pMutedSec[tid] = 0;
+        SendClientMessage(playerid, 0x22C55EFF, "[STAFF] Mute pemain dilepas.");
+        SendClientMessage(tid, 0x22C55EFF, "[STAFF] Mute kamu sudah dilepas oleh admin.");
+        return true;
+    }
+    if (!strcmp(cmd, "/warn", true))
+    {
+        if (!RequireStaff(playerid, STAFF_MOD)) return true;
+        new tid, reason[80];
+        if (!sscanf_two_int_str(params, tid, reason, sizeof(reason)))
+            return SendClientMessage(playerid, 0xEF4444FF, "[STAFF] Gunakan: /warn [id] [alasan]"), true;
+        if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[STAFF] ID tidak valid."), true;
+        pWarnCount[tid]++;
+        new aname[MAX_PLAYER_NAME], tname[MAX_PLAYER_NAME], msg[160];
+        GetPlayerName(playerid, aname, sizeof(aname));
+        GetPlayerName(tid, tname, sizeof(tname));
+        if (!strlen(reason)) format(reason, sizeof(reason), "Pelanggaran aturan");
+        format(msg, sizeof(msg), "[WARN] %s memberi warn (%d/3) ke %s. Alasan: %s", aname, pWarnCount[tid], tname, reason);
+        SendClientMessageToAll(0xF59E0BFF, msg);
+        if (pWarnCount[tid] >= 3)
+        {
+            SetTimerEx("KickPlayerDelayed", 500, false, "i", tid);
+        }
+        return true;
+    }
+    if (!strcmp(cmd, "/announce", true))
+    {
+        if (!RequireStaff(playerid, STAFF_ADMIN)) return true;
+        if (!strlen(params)) return SendClientMessage(playerid, 0xEF4444FF, "[ADMIN] Gunakan: /announce [pesan]"), true;
+        new msg[160];
+        format(msg, sizeof(msg), "[PENGUMUMAN ADMIN] %s", params);
+        SendClientMessageToAll(0x38BDF8FF, msg);
+        GameTextForAll(params, 4000, 3);
+        return true;
+    }
     if (!strcmp(cmd, "/setminapk", true))
     {
         if (!RequireStaff(playerid, STAFF_OWNER)) return true;
