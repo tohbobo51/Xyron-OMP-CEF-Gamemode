@@ -147,7 +147,7 @@ stock SendAurionUpdate(playerid, const uiName[], const extraJson[])
 // =====================================================================
 stock SyncPhoneGarageCef(playerid)
 {
-    new json[1800], item[256], mName[32], gkLabel[40], cnt = 0;
+    new json[1800], item[256], mName[32], aurionGkText[40], cnt = 0;
     new sLock[8], sSto[8], sIns[8], sImp[8];
     format(json, sizeof(json), "{\"cars\":[");
     for (new s = 0; s < MAX_VEH_PER_PLAYER; s++)
@@ -155,8 +155,8 @@ stock SyncPhoneGarageCef(playerid)
         if (!gPlayerVeh[playerid][s][pvExists]) continue;
         GetVehicleModelLabel(gPlayerVeh[playerid][s][pvModel], mName, sizeof(mName));
         new gSlot = FindGarkotSlotByDbId(gPlayerVeh[playerid][s][pvGarkotId]);
-        if (gSlot != -1) format(gkLabel, sizeof(gkLabel), "%s", gGarkots[gSlot][gkName]);
-        else format(gkLabel, sizeof(gkLabel), "Parkir Umum");
+        if (gSlot != -1) format(aurionGkText, sizeof(aurionGkText), "%s", gGarkots[gSlot][gkName]);
+        else format(aurionGkText, sizeof(aurionGkText), "Parkir Umum");
         new liveVid = gPlayerVeh[playerid][s][pvVehId];
         new fuel = gPlayerVeh[playerid][s][pvFuel];
         new Float:hp = gPlayerVeh[playerid][s][pvHealth];
@@ -175,7 +175,7 @@ stock SyncPhoneGarageCef(playerid)
         format(item, sizeof(item),
             "{\"slot\":%d,\"model\":%d,\"name\":\"%s\",\"plate\":\"%s\",\"fuel\":%d,\"health\":%.0f,\"locked\":%s,\"stored\":%s,\"inInsurance\":%s,\"impounded\":%s,\"garkot\":\"%s\"}",
             s, gPlayerVeh[playerid][s][pvModel], mName, gPlayerVeh[playerid][s][pvPlate],
-            fuel, hp, sLock, sSto, sIns, sImp, gkLabel);
+            fuel, hp, sLock, sSto, sIns, sImp, aurionGkText);
         if (strlen(json) + strlen(item) < sizeof(json) - 16)
         {
             strcat(json, item);
