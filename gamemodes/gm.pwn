@@ -259,7 +259,8 @@ enum
     DLG_INSURANCE_CLAIM,
     DLG_INSURANCE_BUY,
     DLG_MYVEH_LIST,
-    DLG_MYVEH_ACTION
+    DLG_MYVEH_ACTION,
+    DLG_WOUND_REPORT
 };
 
 // Tipe Item Inventory
@@ -2280,15 +2281,29 @@ stock bool:IsPlayerNearElecShop(playerid)
     return false;
 }
 
+#define MARKER_COLOR_GREEN  0xDD22C55E
+#define MARKER_COLOR_RED    0xDDEF4444
+
+stock CreateColorCircle(Float:x, Float:y, Float:z, color)
+{
+    new obj = CreateObject(1317, x, y, z - 0.85, 0.0, 0.0, 0.0);
+    if (obj != INVALID_OBJECT_ID)
+    {
+        SetObjectMaterial(obj, 0, -1, "none", "none", color);
+        SetObjectMaterial(obj, 1, -1, "none", "none", color);
+    }
+    return obj;
+}
+
 stock UpdateAtmVisual(slot)
 {
     if (slot < 0 || slot >= MAX_ATMS || !gAtms[slot][atmActive]) return;
     if (gAtms[slot][atmObjId] != INVALID_OBJECT_ID) DestroyObject(gAtms[slot][atmObjId]);
-    if (gAtms[slot][atmPickupId] != -1) DestroyPickup(gAtms[slot][atmPickupId]);
+    if (gAtms[slot][atmPickupId] != INVALID_OBJECT_ID && gAtms[slot][atmPickupId] != -1) DestroyObject(gAtms[slot][atmPickupId]);
     if (gAtms[slot][atmLabel] != Text3D:INVALID_3DTEXT_ID) Delete3DTextLabel(gAtms[slot][atmLabel]);
     new Float:x = gAtms[slot][atmX], Float:y = gAtms[slot][atmY], Float:z = gAtms[slot][atmZ];
     gAtms[slot][atmObjId] = CreateObject(2942, x, y, z - 0.35, 0.0, 0.0, gAtms[slot][atmRZ]);
-    gAtms[slot][atmPickupId] = CreatePickup(1317, 1, x, y, z - 0.85, 0);
+    gAtms[slot][atmPickupId] = CreateColorCircle(x, y, z, MARKER_COLOR_GREEN);
     new lbl[140];
     format(lbl, sizeof(lbl), "{38BDF8}[ATM #%d - BANK ASIA AFRIKA]\n{FFFFFF}Tekan {FACC15}Y{FFFFFF} di dekat lingkaran",
         gAtms[slot][atmDbId] > 0 ? gAtms[slot][atmDbId] : (slot + 1));
@@ -2602,7 +2617,7 @@ public OnGameModeInit()
     // Pickup & Label 3D Toko 24/7 (14) + Toko Elektronik (4)
     for (new si = 0; si < sizeof(gShopLocations); si++)
     {
-        CreatePickup(1317, 1, gShopLocations[si][shX], gShopLocations[si][shY], gShopLocations[si][shZ] - 0.85, 0);
+        CreateColorCircle(gShopLocations[si][shX], gShopLocations[si][shY], gShopLocations[si][shZ], MARKER_COLOR_GREEN);
         new slbl[96];
         if (gShopLocations[si][shElec])
             format(slbl, sizeof(slbl), "{38BDF8}[TOKO ELEKTRONIK]\n{FFFFFF}%s\n{AAAAAA}Tekan Y untuk Belanja", gShopLocations[si][shName]);
@@ -2631,19 +2646,19 @@ public OnGameModeInit()
     LoadCopyGmMappings();
     for (new bt = 0; bt < sizeof(gBankTellerSpots); bt++)
     {
-        CreatePickup(1317, 1, gBankTellerSpots[bt][btX], gBankTellerSpots[bt][btY], gBankTellerSpots[bt][btZ] - 0.85, 0);
+        CreateColorCircle(gBankTellerSpots[bt][btX], gBankTellerSpots[bt][btY], gBankTellerSpots[bt][btZ], MARKER_COLOR_GREEN);
         new btlbl[128];
         format(btlbl, sizeof(btlbl), "{2563EB}[TELLER BANK ASIA AFRIKA]\n{FFFFFF}%s\n{FACC15}Tekan Y di marker untuk Rekening & Kartu", gBankTellerSpots[bt][btName]);
         Create3DTextLabel(btlbl, 0xFFFFFFFF, gBankTellerSpots[bt][btX], gBankTellerSpots[bt][btY], gBankTellerSpots[bt][btZ] + 0.75, 14.0, 0, false);
     }
     for (new f = 0; f < sizeof(gFactionSpots); f++)
     {
-        CreatePickup(1317, 1, gFactionSpots[f][fdX], gFactionSpots[f][fdY], gFactionSpots[f][fdZ] - 0.85, 0);
+        CreateColorCircle(gFactionSpots[f][fdX], gFactionSpots[f][fdY], gFactionSpots[f][fdZ], MARKER_COLOR_GREEN);
         new flbl[128];
         format(flbl, sizeof(flbl), "{38BDF8}[%s]\n{FFFFFF}Tekan {FACC15}Y{FFFFFF} Masuk", gFactionSpots[f][fdName]);
         Create3DTextLabel(flbl, 0xFFFFFFFF, gFactionSpots[f][fdX], gFactionSpots[f][fdY], gFactionSpots[f][fdZ] + 0.75, 18.0, 0, false);
-        // Dedicated On-Duty circle marker right beside the faction spot
-        CreatePickup(1317, 1, gFactionSpots[f][fdX] + 2.5, gFactionSpots[f][fdY], gFactionSpots[f][fdZ] - 0.85, 0);
+        // Dedicated On-Duty green non-rotating circle marker right beside the faction spot
+        CreateColorCircle(gFactionSpots[f][fdX] + 2.5, gFactionSpots[f][fdY], gFactionSpots[f][fdZ], MARKER_COLOR_GREEN);
         new dlbl[128];
         format(dlbl, sizeof(dlbl), "{22C55E}[ON / OFF DUTY]\n{FFFFFF}%s\n{FACC15}Tekan Y di lingkaran", gFactionSpots[f][fdName]);
         Create3DTextLabel(dlbl, 0xFFFFFFFF, gFactionSpots[f][fdX] + 2.5, gFactionSpots[f][fdY], gFactionSpots[f][fdZ] + 0.75, 16.0, 0, false);
@@ -2737,6 +2752,7 @@ public OnPlayerConnect(playerid)
     pDob[playerid][0] = EOS; pBirthplace[playerid][0] = EOS;
     pGender[playerid] = 0; pApkVer[playerid] = 1; pAuthCefSent[playerid] = false;
     pDowned[playerid] = false; pDownedSec[playerid] = 0;
+    ResetPlayerWounds(playerid);
     pCuffed[playerid] = false; pJailSec[playerid] = 0;
     pFrozen[playerid] = false; pSpecTarget[playerid] = INVALID_PLAYER_ID;
     pHasSim[playerid] = false; pSimExpireTs[playerid] = 0; pHasIllegalItem[playerid] = false;
@@ -4942,7 +4958,7 @@ public OnPlayerCommandText(playerid, cmdtext[])
         gAtms[atmId][atmActive] = false;
         gAtms[atmId][atmDbId] = 0;
         if (gAtms[atmId][atmObjId] != INVALID_OBJECT_ID) DestroyObject(gAtms[atmId][atmObjId]);
-        if (gAtms[atmId][atmPickupId] != -1) DestroyPickup(gAtms[atmId][atmPickupId]);
+        if (gAtms[atmId][atmPickupId] != INVALID_OBJECT_ID && gAtms[atmId][atmPickupId] != -1) DestroyObject(gAtms[atmId][atmPickupId]);
         if (gAtms[atmId][atmLabel] != Text3D:INVALID_3DTEXT_ID) Delete3DTextLabel(gAtms[atmId][atmLabel]);
         gAtms[atmId][atmObjId] = INVALID_OBJECT_ID;
         gAtms[atmId][atmPickupId] = -1;
@@ -4971,6 +4987,18 @@ public OnPlayerCommandText(playerid, cmdtext[])
         return 1;
     }
     return 0;
+}
+
+public OnPlayerTakeDamage(playerid, issuerid, Float:amount, WEAPON:weaponid, bodypart)
+{
+    if (!IsPlayerConnected(playerid) || !PlayerData[playerid][pLoggedIn]) return 1;
+    if (IsPlayerInSafeZone(playerid) && issuerid != INVALID_PLAYER_ID)
+    {
+        return 0;
+    }
+    if (pDowned[playerid]) return 0;
+    RecordPlayerWound(playerid, issuerid, amount, _:weaponid, bodypart);
+    return 1;
 }
 
 public OnPlayerDeath(playerid, killerid, WEAPON:reason)
@@ -5084,8 +5112,8 @@ public OnPosEditorTick(playerid)
             gGarkots[slot][gkX] = pEditCurX[playerid];
             gGarkots[slot][gkY] = pEditCurY[playerid];
             gGarkots[slot][gkZ] = pEditCurZ[playerid];
-            if (gGarkots[slot][gkPickupId] != -1) DestroyPickup(gGarkots[slot][gkPickupId]);
-            gGarkots[slot][gkPickupId] = CreatePickup(1317, 1, pEditCurX[playerid], pEditCurY[playerid], pEditCurZ[playerid] - 0.85, gGarkots[slot][gkVw]);
+            if (gGarkots[slot][gkPickupId] != INVALID_OBJECT_ID && gGarkots[slot][gkPickupId] != -1) DestroyObject(gGarkots[slot][gkPickupId]);
+            gGarkots[slot][gkPickupId] = CreateColorCircle(pEditCurX[playerid], pEditCurY[playerid], pEditCurZ[playerid], MARKER_COLOR_GREEN);
             UpdateGarkotLabel(slot);
         }
     }
@@ -5134,8 +5162,8 @@ public OnPosEditorTick(playerid)
             gGarkots[slot][gkX] = pEditOrigX[playerid];
             gGarkots[slot][gkY] = pEditOrigY[playerid];
             gGarkots[slot][gkZ] = pEditOrigZ[playerid];
-            if (gGarkots[slot][gkPickupId] != -1) DestroyPickup(gGarkots[slot][gkPickupId]);
-            gGarkots[slot][gkPickupId] = CreatePickup(1317, 1, pEditOrigX[playerid], pEditOrigY[playerid], pEditOrigZ[playerid] - 0.85, gGarkots[slot][gkVw]);
+            if (gGarkots[slot][gkPickupId] != INVALID_OBJECT_ID && gGarkots[slot][gkPickupId] != -1) DestroyObject(gGarkots[slot][gkPickupId]);
+            gGarkots[slot][gkPickupId] = CreateColorCircle(pEditOrigX[playerid], pEditOrigY[playerid], pEditOrigZ[playerid], MARKER_COLOR_GREEN);
             UpdateGarkotLabel(slot);
         }
         KillTimer(pEditTimer[playerid]);

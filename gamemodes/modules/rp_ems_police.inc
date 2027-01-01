@@ -2,6 +2,189 @@
 // Xyron Roleplay — EMS Downed/Revive, Police/Jail, SIM, Robbery & Black Market
 // =====================================================================
 
+
+// ---- Body-Part Wound & Damage System (SA-MP bodypart 3..9) ----
+// 0=Torso(3), 1=Groin(4), 2=LeftArm(5), 3=RightArm(6), 4=LeftLeg(7), 5=RightLeg(8), 6=Head(9)
+#define MAX_BODY_PARTS      7
+#define WOUND_NONE          0
+#define WOUND_BRUISE        1   // Memar / Pukulan Tumpul
+#define WOUND_SLASH         2   // Luka Sayatan / Tusukan
+#define WOUND_BULLET        3   // Luka Tembak
+#define WOUND_BURN          4   // Luka Bakar / Ledakan
+#define WOUND_FRACTURE      5   // Patah Tulang
+
+new pWoundHits[MAX_PLAYERS][MAX_BODY_PARTS];
+new Float:pWoundDmg[MAX_PLAYERS][MAX_BODY_PARTS];
+new pWoundType[MAX_PLAYERS][MAX_BODY_PARTS];
+new bool:pWoundBleed[MAX_PLAYERS][MAX_BODY_PARTS];
+new bool:pWoundBroken[MAX_PLAYERS][MAX_BODY_PARTS];
+
+stock GetBodyPartIdx(bodypart)
+{
+    if (bodypart >= 3 && bodypart <= 9) return bodypart - 3;
+    return 0; // default Torso
+}
+
+stock GetBodyPartName(idx, out[], outSize)
+{
+    switch (idx)
+    {
+        case 0: format(out, outSize, "Dada / Perut");
+        case 1: format(out, outSize, "Pinggul / Selangkangan");
+        case 2: format(out, outSize, "Lengan Kiri");
+        case 3: format(out, outSize, "Lengan Kanan");
+        case 4: format(out, outSize, "Kaki Kiri");
+        case 5: format(out, outSize, "Kaki Kanan");
+        case 6: format(out, outSize, "Kepala");
+        default: format(out, outSize, "Tubuh");
+    }
+}
+
+stock GetWoundTypeName(wtype, out[], outSize)
+{
+    switch (wtype)
+    {
+        case WOUND_BRUISE:   format(out, outSize, "Memar / Tumpul");
+        case WOUND_SLASH:    format(out, outSize, "Sayatan / Tusukan");
+        case WOUND_BULLET:   format(out, outSize, "Luka Tembak");
+        case WOUND_BURN:     format(out, outSize, "Luka Bakar / Ledakan");
+        case WOUND_FRACTURE: format(out, outSize, "Patah Tulang");
+        default:             format(out, outSize, "Sehat");
+    }
+}
+
+stock ResetPlayerWounds(playerid)
+{
+    if (playerid < 0 || playerid >= MAX_PLAYERS) return;
+    for (new b = 0; b < MAX_BODY_PARTS; b++)
+    {
+        pWoundHits[playerid][b] = 0;
+        pWoundDmg[playerid][b] = 0.0;
+        pWoundType[playerid][b] = WOUND_NONE;
+        pWoundBleed[playerid][b] = false;
+        pWoundBroken[playerid][b] = false;
+    }
+}
+
+stock bool:IsPlayerBleeding(playerid)
+{
+    for (new b = 0; b < MAX_BODY_PARTS; b++)
+        if (pWoundBleed[playerid][b]) return true;
+    return false;
+}
+
+stock bool:HasBrokenLeg(playerid)
+{
+    return (pWoundBroken[playerid][4] || pWoundBroken[playerid][5]);
+}
+
+stock RecordPlayerWound(playerid, issuerid, Float:amount, weaponid, bodypart)
+{
+    #pragma unused issuerid
+    if (!IsPlayerConnected(playerid) || amount <= 0.5) return;
+    new idx = GetBodyPartIdx(bodypart);
+    new wtype = WOUND_BRUISE;
+    new bool:bleed = false;
+    new bool:fracture = false;
+
+    if ((weaponid >= 22 && weaponid <= 34) || weaponid == 38)
+    {
+        wtype = WOUND_BULLET;
+        bleed = true;
+        if ((idx == 4 || idx == 5) && (amount >= 15.0 || random(100) < 40))
+            fracture = true;
+    }
+    else if (weaponid == 4 || weaponid == 8 || weaponid == 9)
+    {
+        wtype = WOUND_SLASH;
+        bleed = true;
+    }
+    else if (weaponid == 18 || weaponid == 35 || weaponid == 36 || weaponid == 37 || weaponid == 39 || weaponid == 51)
+    {
+        wtype = WOUND_BURN;
+    }
+    else if (weaponid == 54) // Fall damage -> leg fracture
+    {
+        idx = (random(2) == 0) ? 4 : 5;
+        wtype = WOUND_FRACTURE;
+        fracture = true;
+    }
+    else if (weaponid == 49 || weaponid == 50) // Vehicle ram
+    {
+        wtype = WOUND_BRUISE;
+        if (amount >= 18.0 || random(100) < 35) fracture = true;
+    }
+
+    pWoundHits[playerid][idx]++;
+    pWoundDmg[playerid][idx] += amount;
+    if (wtype > pWoundType[playerid][idx]) pWoundType[playerid][idx] = wtype;
+    if (bleed) pWoundBleed[playerid][idx] = true;
+    if (fracture)
+    {
+        pWoundBroken[playerid][idx] = true;
+        if (idx == 4 || idx == 5)
+        {
+            ApplyAnimation(playerid, "PED", "FALL_front", 4.0, false, true, true, false, 600);
+            SendClientMessage(playerid, 0xF59E0BFF, "[LUKA] Kakimu terasa patah/retak! Segera periksa ke dokter (/ems) atau lihat /lukaku.");
+        }
+    }
+
+    new Float:hp;
+    GetPlayerHealth(playerid, hp);
+    if (hp - amount <= 15.0 && !pDowned[playerid])
+    {
+        PutPlayerInDownedState(playerid);
+    }
+}
+
+stock ShowWoundReportDialog(viewerid, targetid)
+{
+    if (!IsPlayerConnected(targetid)) return;
+    new tName[MAX_PLAYER_NAME], title[96], body[1024], line[160], bpName[28], wtName[28];
+    GetPlayerName(targetid, tName, sizeof(tName));
+    format(title, sizeof(title), "Pemeriksaan Luka — %s (ID %d)", tName, targetid);
+
+    new Float:hp;
+    GetPlayerHealth(targetid, hp);
+    if (pDowned[targetid])
+        format(body, sizeof(body), "{EF4444}Status: KRITIS / PINGSAN (%d dtk){FFFFFF} | HP: %.0f
+
+", pDownedSec[targetid], hp);
+    else
+        format(body, sizeof(body), "{22C55E}Status: SADAR{FFFFFF} | HP: %.0f
+
+", hp);
+
+    new anyWound = 0;
+    for (new b = 0; b < MAX_BODY_PARTS; b++)
+    {
+        if (pWoundHits[targetid][b] <= 0 && !pWoundBleed[targetid][b] && !pWoundBroken[targetid][b]) continue;
+        anyWound = 1;
+        GetBodyPartName(b, bpName, sizeof(bpName));
+        GetWoundTypeName(pWoundType[targetid][b], wtName, sizeof(wtName));
+        new extra[48];
+        extra[0] = EOS;
+        if (pWoundBleed[targetid][b] && pWoundBroken[targetid][b]) format(extra, sizeof(extra), " {EF4444}[BERDARAH + PATAH]");
+        else if (pWoundBleed[targetid][b]) format(extra, sizeof(extra), " {EF4444}[BERDARAH]");
+        else if (pWoundBroken[targetid][b]) format(extra, sizeof(extra), " {F59E0B}[PATAH TULANG]");
+        format(line, sizeof(line), "{38BDF8}%s{FFFFFF}: %s (%dx, %.0f dmg)%s
+",
+            bpName, wtName, pWoundHits[targetid][b], pWoundDmg[targetid][b], extra);
+        strcat(body, line);
+    }
+    if (!anyWound)
+    {
+        strcat(body, "{22C55E}Tidak ditemukan luka luar, pendarahan, atau patah tulang.{FFFFFF}
+");
+    }
+    else
+    {
+        strcat(body, "
+{AAAAAA}Saran Medis: Gunakan /obati [id] untuk perawatan luka & patah tulang, atau /revive [id] jika pingsan.");
+    }
+    ShowPlayerDialog(viewerid, DLG_WOUND_REPORT, DIALOG_STYLE_MSGBOX, title, body, "Tutup", "");
+}
+
 stock CountOnlineFaction(factionId)
 {
     new cnt = 0;
@@ -81,9 +264,10 @@ stock RespawnAtHospital(playerid)
     ClearAnimations(playerid);
     SetPlayerInterior(playerid, 0);
     SetPlayerVirtualWorld(playerid, 0);
-    SetPlayerPos(playerid, 1172.0, -1323.0, 15.4);
-    SetPlayerFacingAngle(playerid, 270.0);
+    SetPlayerPos(playerid, 1919.5, 602.4, 10.8);
+    SetPlayerFacingAngle(playerid, 90.0);
     SetPlayerHealth(playerid, 85.0);
+    ResetPlayerWounds(playerid);
 
     // Tagihan RS
     if (PlayerData[playerid][pBank] >= HOSPITAL_BILL_AMOUNT)
@@ -120,11 +304,42 @@ stock bool:HandleEmsPoliceCrimeCommands(playerid, const cmd[], const params[])
         if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[EMS] Gunakan: /revive [id]"), true;
         pDowned[tid] = false;
         pDownedSec[tid] = 0;
+        ResetPlayerWounds(tid);
         TogglePlayerControllable(tid, true);
         ClearAnimations(tid);
         SetPlayerHealth(tid, 100.0);
-        SendClientMessage(tid, 0x22C55EFF, "[EMS] Kamu berhasil diselamatkan oleh tim medis!");
-        SendClientMessage(playerid, 0x22C55EFF, "[EMS] Pasien berhasil di-revive.");
+        SendClientMessage(tid, 0x22C55EFF, "[EMS] Kamu berhasil diselamatkan oleh tim medis / staff!");
+        SendClientMessage(playerid, 0x22C55EFF, "[EMS] Pasien berhasil di-revive & seluruh luka dipulihkan.");
+        return true;
+    }
+    if (!strcmp(cmd, "/cekluka", true) || !strcmp(cmd, "/periksa", true))
+    {
+        if (PlayerData[playerid][pFaction] != FACTION_EMS && PlayerData[playerid][pAdminLevel] < STAFF_HELPER)
+            return SendClientMessage(playerid, 0xEF4444FF, "[EMS] Khusus Dokter/EMS atau Staff."), true;
+        new tid = strlen(params) ? strval(params) : playerid;
+        if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[EMS] Gunakan: /cekluka [id]"), true;
+        ShowWoundReportDialog(playerid, tid);
+        return true;
+    }
+    if (!strcmp(cmd, "/lukaku", true))
+    {
+        ShowWoundReportDialog(playerid, playerid);
+        return true;
+    }
+    if (!strcmp(cmd, "/obati", true))
+    {
+        if (PlayerData[playerid][pFaction] != FACTION_EMS && PlayerData[playerid][pAdminLevel] < STAFF_MOD)
+            return SendClientMessage(playerid, 0xEF4444FF, "[EMS] Khusus Dokter/EMS atau Staff."), true;
+        new tid = strlen(params) ? strval(params) : playerid;
+        if (!IsPlayerConnected(tid)) return SendClientMessage(playerid, 0xEF4444FF, "[EMS] Gunakan: /obati [id]"), true;
+        ResetPlayerWounds(tid);
+        pDowned[tid] = false;
+        pDownedSec[tid] = 0;
+        TogglePlayerControllable(tid, true);
+        ClearAnimations(tid);
+        SetPlayerHealth(tid, 100.0);
+        SendClientMessage(tid, 0x22C55EFF, "[EMS] Luka, pendarahan, dan patah tulangmu telah diobati!");
+        SendClientMessage(playerid, 0x22C55EFF, "[EMS] Perawatan pasien selesai.");
         return true;
     }
 
@@ -342,11 +557,22 @@ public OnPlayerRpSecondTick()
     {
         if (!IsPlayerConnected(i) || !PlayerData[i][pLoggedIn]) continue;
 
-        // 1. Downed / EMS countdown
+        // 1. Downed / EMS countdown + GameText
         if (pDowned[i] && pDownedSec[i] > 0)
         {
             pDownedSec[i]--;
+            new dgt[96];
+            format(dgt, sizeof(dgt), "~r~PINGSAN / KRITIS~n~~w~Tunggu %d dtk atau /ems", pDownedSec[i]);
+            GameTextForPlayer(i, dgt, 1200, 3);
             if (pDownedSec[i] == 0) RespawnAtHospital(i);
+        }
+        // 1b. Bleeding tick every 6 seconds when not downed
+        else if (!pDowned[i] && IsPlayerBleeding(i) && (gettime() % 6 == 0))
+        {
+            new Float:bhp;
+            GetPlayerHealth(i, bhp);
+            if (bhp > 18.0) SetPlayerHealth(i, bhp - 2.0);
+            else PutPlayerInDownedState(i);
         }
 
         // 2. Jail countdown

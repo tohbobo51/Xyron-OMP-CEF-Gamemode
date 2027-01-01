@@ -19,6 +19,7 @@ enum eDynamicGarkot {
     gkInt,
     gkCapacity,
     gkPickupId,
+    gkSpawnObjId,
     Text3D:gkLabel
 };
 
@@ -257,7 +258,8 @@ stock CreateGarkotEntry(dbId, const name[], Float:x, Float:y, Float:z, Float:sx,
     gGarkots[slot][gkVw] = vw;
     gGarkots[slot][gkInt] = interior;
     gGarkots[slot][gkCapacity] = (capacity > 0) ? capacity : 50;
-    gGarkots[slot][gkPickupId] = CreatePickup(1317, 1, x, y, z - 0.85, vw);
+    gGarkots[slot][gkPickupId] = CreateColorCircle(x, y, z, MARKER_COLOR_GREEN);
+    gGarkots[slot][gkSpawnObjId] = CreateColorCircle(sx, sy, sz, MARKER_COLOR_RED);
     gGarkots[slot][gkLabel] = Text3D:INVALID_3DTEXT_ID;
     UpdateGarkotLabel(slot);
     return slot;
@@ -276,7 +278,8 @@ public InitGarkotSystem()
     {
         gGarkots[i][gkActive] = false;
         gGarkots[i][gkDbId] = 0;
-        gGarkots[i][gkPickupId] = -1;
+        gGarkots[i][gkPickupId] = INVALID_OBJECT_ID;
+        gGarkots[i][gkSpawnObjId] = INVALID_OBJECT_ID;
         gGarkots[i][gkLabel] = Text3D:INVALID_3DTEXT_ID;
     }
     return 1;
@@ -286,7 +289,7 @@ public InitInsuranceSpots()
 {
     for (new i = 0; i < sizeof(gInsuranceSpots); i++)
     {
-        gInsurancePickups[i] = CreatePickup(1317, 1, gInsuranceSpots[i][inX], gInsuranceSpots[i][inY], gInsuranceSpots[i][inZ] - 0.85, 0);
+        gInsurancePickups[i] = CreateColorCircle(gInsuranceSpots[i][inX], gInsuranceSpots[i][inY], gInsuranceSpots[i][inZ], MARKER_COLOR_GREEN);
         new lbl[140];
         format(lbl, sizeof(lbl),
             "{22C55E}[KANTOR ASURANSI]\n{FFFFFF}%s\n{FACC15}Tekan Y untuk Klaim / Beli Slot Asuransi",
@@ -887,8 +890,9 @@ public bool:HandleVehicleDialogs(playerid, dialogid, response, listitem, const i
             if (vid == INVALID_VEHICLE_ID)
                 return SendClientMessage(playerid, 0xEF4444FF, "[GARKOT] Gagal mengeluarkan kendaraan (slot penuh)."), true;
             SavePlayerVehSlotToDB(playerid, slot, false);
-            SetPlayerCheckpoint(playerid, sx, sy, sz, 4.0);
-            SendClientMessage(playerid, 0x22C55EFF, "[GARKOT] Kendaraan berhasil dikeluarkan! Ikuti marker merah di titik spawn.");
+            DisablePlayerCheckpoint(playerid);
+            PutPlayerInVehicle(playerid, vid, 0);
+            SendClientMessage(playerid, 0x22C55EFF, "[GARKOT] Kendaraan berhasil dikeluarkan — kamu otomatis duduk di kursi pengemudi!");
             return true;
         }
         case DLG_INSURANCE_MAIN:
@@ -1329,7 +1333,8 @@ stock bool:HandleVehicleRpCommands(playerid, const cmd[], const params[])
         if (slot == -1 && id >= 1 && id <= MAX_GARKOT && gGarkots[id - 1][gkActive]) slot = id - 1;
         if (slot == -1)
             return SendClientMessage(playerid, 0xEF4444FF, "[GARKOT] ID garkot tidak ditemukan."), true;
-        if (gGarkots[slot][gkPickupId] != -1) DestroyPickup(gGarkots[slot][gkPickupId]);
+        if (gGarkots[slot][gkPickupId] != INVALID_OBJECT_ID && gGarkots[slot][gkPickupId] != -1) DestroyObject(gGarkots[slot][gkPickupId]);
+        if (gGarkots[slot][gkSpawnObjId] != INVALID_OBJECT_ID && gGarkots[slot][gkSpawnObjId] != -1) DestroyObject(gGarkots[slot][gkSpawnObjId]);
         if (gGarkots[slot][gkLabel] != Text3D:INVALID_3DTEXT_ID) Delete3DTextLabel(gGarkots[slot][gkLabel]);
         if (gDB != MYSQL_INVALID_HANDLE && mysql_errno(gDB) == 0 && gGarkots[slot][gkDbId] > 0)
         {
@@ -1341,7 +1346,8 @@ stock bool:HandleVehicleRpCommands(playerid, const cmd[], const params[])
         }
         gGarkots[slot][gkActive] = false;
         gGarkots[slot][gkDbId] = 0;
-        gGarkots[slot][gkPickupId] = -1;
+        gGarkots[slot][gkPickupId] = INVALID_OBJECT_ID;
+        gGarkots[slot][gkSpawnObjId] = INVALID_OBJECT_ID;
         gGarkots[slot][gkLabel] = Text3D:INVALID_3DTEXT_ID;
         SendClientMessage(playerid, 0x22C55EFF, "[GARKOT] Dynamic garkot berhasil dihapus!");
         return true;
