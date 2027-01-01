@@ -257,7 +257,7 @@ stock CreateGarkotEntry(dbId, const name[], Float:x, Float:y, Float:z, Float:sx,
     gGarkots[slot][gkVw] = vw;
     gGarkots[slot][gkInt] = interior;
     gGarkots[slot][gkCapacity] = (capacity > 0) ? capacity : 50;
-    gGarkots[slot][gkPickupId] = CreatePickup(1318, 1, x, y, z, vw);
+    gGarkots[slot][gkPickupId] = CreatePickup(1317, 1, x, y, z - 0.85, vw);
     gGarkots[slot][gkLabel] = Text3D:INVALID_3DTEXT_ID;
     UpdateGarkotLabel(slot);
     return slot;
@@ -286,7 +286,7 @@ public InitInsuranceSpots()
 {
     for (new i = 0; i < sizeof(gInsuranceSpots); i++)
     {
-        gInsurancePickups[i] = CreatePickup(1318, 1, gInsuranceSpots[i][inX], gInsuranceSpots[i][inY], gInsuranceSpots[i][inZ], 0);
+        gInsurancePickups[i] = CreatePickup(1317, 1, gInsuranceSpots[i][inX], gInsuranceSpots[i][inY], gInsuranceSpots[i][inZ] - 0.85, 0);
         new lbl[140];
         format(lbl, sizeof(lbl),
             "{22C55E}[KANTOR ASURANSI]\n{FFFFFF}%s\n{FACC15}Tekan Y untuk Klaim / Beli Slot Asuransi",

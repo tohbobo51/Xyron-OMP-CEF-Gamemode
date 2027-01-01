@@ -1025,17 +1025,25 @@ stock SyncTaxiStateCef(playerid)
         EscapeJsonSafe(pTaxiNote[targetPax], escNote, sizeof(escNote));
         new Float:tx, Float:ty, Float:tz;
         GetPlayerPos(targetPax, tx, ty, tz);
+        new tMode[12];
+        if (pTaxiMode[targetPax][0]) format(tMode, sizeof(tMode), "%s", pTaxiMode[targetPax]);
+        else format(tMode, sizeof(tMode), "goride");
         format(targetJson, sizeof(targetJson),
-               "{\"pid\":%d,\"name\":\"%s\",\"note\":\"%s\",\"x\":%.1f,\"y\":%.1f,\"z\":%.1f,\"d\":%.0f}",
-               targetPax, tName, escNote, tx, ty, tz, VectorSize(px - tx, py - ty, pz - tz));
+               "{\"pid\":%d,\"name\":\"%s\",\"mode\":\"%s\",\"note\":\"%s\",\"x\":%.1f,\"y\":%.1f,\"z\":%.1f,\"d\":%.0f}",
+               targetPax, tName, tMode, escNote, tx, ty, tz, VectorSize(px - tx, py - ty, pz - tz));
     }
 
+    new canDutyStr[8], dutyStr[8];
+    if (PlayerData[playerid][pFaction] == FACTION_GOJEK) format(canDutyStr, sizeof(canDutyStr), "true");
+    else format(canDutyStr, sizeof(canDutyStr), "false");
+    if (pTaxiDuty[playerid] && PlayerData[playerid][pFaction] == FACTION_GOJEK) format(dutyStr, sizeof(dutyStr), "true");
+    else format(dutyStr, sizeof(dutyStr), "false");
     format(json, sizeof(json),
-           "{\"duty\":%s,\"myStatus\":\"%s\",\"myDriverId\":%d,\"myDriverName\":\"%s\",\"activeJob\":%s,\"orders\":[",
-           pTaxiDuty[playerid] ? "true" : "false", myStatus, myDriverId, myDriverName, targetJson);
+           "{\"canDuty\":%s,\"duty\":%s,\"myStatus\":\"%s\",\"myDriverId\":%d,\"myDriverName\":\"%s\",\"activeJob\":%s,\"orders\":[",
+           canDutyStr, dutyStr, myStatus, myDriverId, myDriverName, targetJson);
 
     new count = 0;
-    if (pTaxiDuty[playerid])
+    if (pTaxiDuty[playerid] && PlayerData[playerid][pFaction] == FACTION_GOJEK)
     {
         for (new i = 0; i < MAX_PLAYERS; i++)
         {
@@ -1046,9 +1054,12 @@ stock SyncTaxiStateCef(playerid)
             EscapeJsonSafe(pTaxiNote[i], escNote, sizeof(escNote));
             new Float:d = VectorSize(px - pTaxiOrderX[i], py - pTaxiOrderY[i], pz - pTaxiOrderZ[i]);
             if (count > 0) strcat(json, ",");
+            new oMode[12];
+            if (pTaxiMode[i][0]) format(oMode, sizeof(oMode), "%s", pTaxiMode[i]);
+            else format(oMode, sizeof(oMode), "goride");
             format(entry, sizeof(entry),
-                   "{\"pid\":%d,\"name\":\"%s\",\"phone\":\"%s\",\"note\":\"%s\",\"d\":%.0f,\"x\":%.1f,\"y\":%.1f,\"z\":%.1f}",
-                   i, name, PlayerData[i][pPhoneNumber], escNote, d,
+                   "{\"pid\":%d,\"name\":\"%s\",\"mode\":\"%s\",\"phone\":\"%s\",\"note\":\"%s\",\"d\":%.0f,\"x\":%.1f,\"y\":%.1f,\"z\":%.1f}",
+                   i, name, oMode, PlayerData[i][pPhoneNumber], escNote, d,
                    pTaxiOrderX[i], pTaxiOrderY[i], pTaxiOrderZ[i]);
             if (strlen(json) + strlen(entry) + 8 < sizeof(json))
             {
@@ -2277,7 +2288,7 @@ stock UpdateAtmVisual(slot)
     if (gAtms[slot][atmLabel] != Text3D:INVALID_3DTEXT_ID) Delete3DTextLabel(gAtms[slot][atmLabel]);
     new Float:x = gAtms[slot][atmX], Float:y = gAtms[slot][atmY], Float:z = gAtms[slot][atmZ];
     gAtms[slot][atmObjId] = CreateObject(2942, x, y, z - 0.35, 0.0, 0.0, gAtms[slot][atmRZ]);
-    gAtms[slot][atmPickupId] = CreatePickup(1318, 1, x, y, z, 0);
+    gAtms[slot][atmPickupId] = CreatePickup(1317, 1, x, y, z - 0.85, 0);
     new lbl[140];
     format(lbl, sizeof(lbl), "{38BDF8}[ATM #%d - BANK ASIA AFRIKA]\n{FFFFFF}Tekan {FACC15}Y{FFFFFF} di dekat lingkaran",
         gAtms[slot][atmDbId] > 0 ? gAtms[slot][atmDbId] : (slot + 1));
@@ -2493,6 +2504,36 @@ public OnPlayerKeyStateChange(playerid, KEY:newkeys, KEY:oldkeys)
         // 4. Cek Faction Duty & Interior/Exterior entrance (radius ketat 2.0m)
         for (new f = 0; f < sizeof(gFactionSpots); f++)
         {
+            if (VectorSize(px - (gFactionSpots[f][fdX] + 2.5), py - gFactionSpots[f][fdY], pz - gFactionSpots[f][fdZ]) <= 2.0)
+            {
+                if (PlayerData[playerid][pFaction] != gFactionSpots[f][fdFaction])
+                {
+                    new emsg[112];
+                    format(emsg, sizeof(emsg), "[FRAKSI] Kamu bukan anggota %s!", gFactionSpots[f][fdName]);
+                    SendClientMessage(playerid, 0xEF4444FF, emsg);
+                    return 1;
+                }
+                PlayerData[playerid][pFactionDuty] = !PlayerData[playerid][pFactionDuty];
+                if (PlayerData[playerid][pFaction] == FACTION_GOJEK)
+                {
+                    pTaxiDuty[playerid] = PlayerData[playerid][pFactionDuty];
+                    BroadcastTaxiDrivers();
+                    SyncTaxiStateCef(playerid);
+                }
+                SyncPlayerFactionCef(playerid);
+                new dmsg[112];
+                if (PlayerData[playerid][pFactionDuty])
+                {
+                    format(dmsg, sizeof(dmsg), "[FRAKSI] %s sekarang ON-DUTY.", gFactionNames[PlayerData[playerid][pFaction]]);
+                    SendClientMessage(playerid, 0x22C55EFF, dmsg);
+                }
+                else
+                {
+                    format(dmsg, sizeof(dmsg), "[FRAKSI] %s sekarang OFF-DUTY.", gFactionNames[PlayerData[playerid][pFaction]]);
+                    SendClientMessage(playerid, 0xF59E0BFF, dmsg);
+                }
+                return 1;
+            }
             if (VectorSize(px - gFactionSpots[f][fdX], py - gFactionSpots[f][fdY], pz - gFactionSpots[f][fdZ]) <= 2.0)
             {
                 if (gFactionSpots[f][fdIntId] != 0)
@@ -2561,7 +2602,7 @@ public OnGameModeInit()
     // Pickup & Label 3D Toko 24/7 (14) + Toko Elektronik (4)
     for (new si = 0; si < sizeof(gShopLocations); si++)
     {
-        CreatePickup(1318, 1, gShopLocations[si][shX], gShopLocations[si][shY], gShopLocations[si][shZ], 0);
+        CreatePickup(1317, 1, gShopLocations[si][shX], gShopLocations[si][shY], gShopLocations[si][shZ] - 0.85, 0);
         new slbl[96];
         if (gShopLocations[si][shElec])
             format(slbl, sizeof(slbl), "{38BDF8}[TOKO ELEKTRONIK]\n{FFFFFF}%s\n{AAAAAA}Tekan Y untuk Belanja", gShopLocations[si][shName]);
@@ -2590,17 +2631,22 @@ public OnGameModeInit()
     LoadCopyGmMappings();
     for (new bt = 0; bt < sizeof(gBankTellerSpots); bt++)
     {
-        CreatePickup(1318, 1, gBankTellerSpots[bt][btX], gBankTellerSpots[bt][btY], gBankTellerSpots[bt][btZ], 0);
+        CreatePickup(1317, 1, gBankTellerSpots[bt][btX], gBankTellerSpots[bt][btY], gBankTellerSpots[bt][btZ] - 0.85, 0);
         new btlbl[128];
         format(btlbl, sizeof(btlbl), "{2563EB}[TELLER BANK ASIA AFRIKA]\n{FFFFFF}%s\n{FACC15}Tekan Y di marker untuk Rekening & Kartu", gBankTellerSpots[bt][btName]);
         Create3DTextLabel(btlbl, 0xFFFFFFFF, gBankTellerSpots[bt][btX], gBankTellerSpots[bt][btY], gBankTellerSpots[bt][btZ] + 0.75, 14.0, 0, false);
     }
     for (new f = 0; f < sizeof(gFactionSpots); f++)
     {
-        CreatePickup(1318, 1, gFactionSpots[f][fdX], gFactionSpots[f][fdY], gFactionSpots[f][fdZ], 0);
+        CreatePickup(1317, 1, gFactionSpots[f][fdX], gFactionSpots[f][fdY], gFactionSpots[f][fdZ] - 0.85, 0);
         new flbl[128];
-        format(flbl, sizeof(flbl), "{38BDF8}[%s]\n{FFFFFF}Tekan {FACC15}Y{FFFFFF} Masuk | /duty", gFactionSpots[f][fdName]);
+        format(flbl, sizeof(flbl), "{38BDF8}[%s]\n{FFFFFF}Tekan {FACC15}Y{FFFFFF} Masuk", gFactionSpots[f][fdName]);
         Create3DTextLabel(flbl, 0xFFFFFFFF, gFactionSpots[f][fdX], gFactionSpots[f][fdY], gFactionSpots[f][fdZ] + 0.75, 18.0, 0, false);
+        // Dedicated On-Duty circle marker right beside the faction spot
+        CreatePickup(1317, 1, gFactionSpots[f][fdX] + 2.5, gFactionSpots[f][fdY], gFactionSpots[f][fdZ] - 0.85, 0);
+        new dlbl[128];
+        format(dlbl, sizeof(dlbl), "{22C55E}[ON / OFF DUTY]\n{FFFFFF}%s\n{FACC15}Tekan Y di lingkaran", gFactionSpots[f][fdName]);
+        Create3DTextLabel(dlbl, 0xFFFFFFFF, gFactionSpots[f][fdX] + 2.5, gFactionSpots[f][fdY], gFactionSpots[f][fdZ] + 0.75, 16.0, 0, false);
     }
     if (gDB != MYSQL_INVALID_HANDLE && mysql_errno(gDB) == 0)
     {
@@ -3164,7 +3210,15 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                         JSON_GetBool(node, "on", on);
                         JSON_Cleanup(node);
                     }
+                    if (PlayerData[playerid][pFaction] != FACTION_GOJEK)
+                    {
+                        pTaxiDuty[playerid] = false;
+                        SendClientMessage(playerid, 0xEF4444FF, "[GOJEK] Hanya anggota Fraksi Gojek yang bisa ON-DUTY sebagai Driver!");
+                        SyncTaxiStateCef(playerid);
+                        return 1;
+                    }
                     pTaxiDuty[playerid] = on;
+                    PlayerData[playerid][pFactionDuty] = on;
                     if (!on && pTaxiTargetPassenger[playerid] != -1)
                     {
                         new pax = pTaxiTargetPassenger[playerid];
@@ -3172,20 +3226,26 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                         pTaxiTargetPassenger[playerid] = -1;
                         DisablePlayerCheckpoint(playerid);
                     }
-                    SendClientMessage(playerid, 0xFACC15FF, on ? "[GOJEK] Mode Driver ON-DUTY! Siap menerima orderan." : "[GOJEK] Mode Driver OFF-DUTY.");
+                    if (on) SendClientMessage(playerid, 0x22C55EFF, "[GOJEK] Mode Driver ON-DUTY! Siap menerima orderan.");
+                    else SendClientMessage(playerid, 0xFACC15FF, "[GOJEK] Mode Driver OFF-DUTY.");
                     BroadcastTaxiDrivers();
                     SyncTaxiStateCef(playerid);
                 }
                 case EV_TAXI_ORDER:
                 {
-                    new Node:node, note[64];
+                    new Node:node, mode[12], note[64];
+                    mode[0] = EOS;
                     note[0] = EOS;
                     if (JSON_Parse(json, node) == 0)
                     {
+                        JSON_GetString(node, "mode", mode, sizeof(mode));
                         JSON_GetString(node, "note", note, sizeof(note));
                         JSON_Cleanup(node);
                     }
                     if (!UseData(playerid, gDataCost[COST_GOJEK_ORDER], "gojek")) return 1;
+                    if (!strcmp(mode, "gofood", true)) format(pTaxiMode[playerid], 12, "gofood");
+                    else if (!strcmp(mode, "gosend", true)) format(pTaxiMode[playerid], 12, "gosend");
+                    else format(pTaxiMode[playerid], 12, "goride");
                     new Float:px, Float:py, Float:pz;
                     GetPlayerPos(playerid, px, py, pz);
                     pTaxiOrdering[playerid] = true;
@@ -3193,12 +3253,16 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                     pTaxiOrderX[playerid] = px;
                     pTaxiOrderY[playerid] = py;
                     pTaxiOrderZ[playerid] = pz;
-                    format(pTaxiNote[playerid], 64, "%s", note[0] ? note : "Jemput saya di lokasi ini");
+                    if (note[0]) format(pTaxiNote[playerid], 64, "%s", note);
+                    else format(pTaxiNote[playerid], 64, "Lokasi saat ini");
                     for (new d = 0; d < MAX_PLAYERS; d++) pTaxiRejected[d][playerid] = false;
 
-                    new name[MAX_PLAYER_NAME], msg[144];
+                    new name[MAX_PLAYER_NAME], msg[144], modeTag[12];
+                    if (!strcmp(pTaxiMode[playerid], "gofood", true)) format(modeTag, sizeof(modeTag), "GOFOOD");
+                    else if (!strcmp(pTaxiMode[playerid], "gosend", true)) format(modeTag, sizeof(modeTag), "GOSEND");
+                    else format(modeTag, sizeof(modeTag), "GORIDE");
                     GetPlayerName(playerid, name, sizeof(name));
-                    format(msg, sizeof(msg), "[GOJEK] Order baru dari %s (ID %d): %s", name, playerid, pTaxiNote[playerid]);
+                    format(msg, sizeof(msg), "[GOJEK | %s] Order baru dari %s (ID %d): %s", modeTag, name, playerid, pTaxiNote[playerid]);
                     new onlineDrivers = 0;
                     for (new d = 0; d < MAX_PLAYERS; d++)
                     {
@@ -4514,8 +4578,12 @@ public OnPlayerCommandText(playerid, cmdtext[])
     }
     if (!strcmp(cmd, "/kerjataxi", true))
     {
+        if (PlayerData[playerid][pFaction] != FACTION_GOJEK)
+            return SendClientMessage(playerid, 0xEF4444FF, "[GOJEK] Hanya anggota Fraksi Gojek yang bisa ON-DUTY sebagai Driver!");
         pTaxiDuty[playerid] = !pTaxiDuty[playerid];
-        SendClientMessage(playerid, 0xFACC15FF, pTaxiDuty[playerid] ? "[GOJEK] Kamu sekarang ON-DUTY sebagai Driver!" : "[GOJEK] Kamu sekarang OFF-DUTY.");
+        PlayerData[playerid][pFactionDuty] = pTaxiDuty[playerid];
+        if (pTaxiDuty[playerid]) SendClientMessage(playerid, 0x22C55EFF, "[GOJEK] Kamu sekarang ON-DUTY sebagai Driver!");
+        else SendClientMessage(playerid, 0xFACC15FF, "[GOJEK] Kamu sekarang OFF-DUTY.");
         BroadcastTaxiDrivers();
         SyncTaxiStateCef(playerid);
         return 1;
@@ -5017,7 +5085,7 @@ public OnPosEditorTick(playerid)
             gGarkots[slot][gkY] = pEditCurY[playerid];
             gGarkots[slot][gkZ] = pEditCurZ[playerid];
             if (gGarkots[slot][gkPickupId] != -1) DestroyPickup(gGarkots[slot][gkPickupId]);
-            gGarkots[slot][gkPickupId] = CreatePickup(1318, 1, pEditCurX[playerid], pEditCurY[playerid], pEditCurZ[playerid], gGarkots[slot][gkVw]);
+            gGarkots[slot][gkPickupId] = CreatePickup(1317, 1, pEditCurX[playerid], pEditCurY[playerid], pEditCurZ[playerid] - 0.85, gGarkots[slot][gkVw]);
             UpdateGarkotLabel(slot);
         }
     }
@@ -5067,7 +5135,7 @@ public OnPosEditorTick(playerid)
             gGarkots[slot][gkY] = pEditOrigY[playerid];
             gGarkots[slot][gkZ] = pEditOrigZ[playerid];
             if (gGarkots[slot][gkPickupId] != -1) DestroyPickup(gGarkots[slot][gkPickupId]);
-            gGarkots[slot][gkPickupId] = CreatePickup(1318, 1, pEditOrigX[playerid], pEditOrigY[playerid], pEditOrigZ[playerid], gGarkots[slot][gkVw]);
+            gGarkots[slot][gkPickupId] = CreatePickup(1317, 1, pEditOrigX[playerid], pEditOrigY[playerid], pEditOrigZ[playerid] - 0.85, gGarkots[slot][gkVw]);
             UpdateGarkotLabel(slot);
         }
         KillTimer(pEditTimer[playerid]);
