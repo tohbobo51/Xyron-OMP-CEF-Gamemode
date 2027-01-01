@@ -11,6 +11,15 @@
 #define EV_ROB_SYNC             42
 #define EV_ADMIN_TPW            43
 #define EV_BANK_RESULT          44
+#define EV_AURION_OPEN          45
+#define EV_AURION_ACTION        46
+#define EV_GARAGE_SYNC          47
+#define EV_CRYPTO_SYNC          48
+#define EV_CRYPTO_ACTION        49
+#define EV_INVOICE_SYNC         50
+#define EV_INVOICE_ACTION       51
+#define EV_DARKCHAT_SYNC        52
+#define EV_DARKCHAT_ACTION      53
 
 #define STAFF_PLAYER            0
 #define STAFF_HELPER            1

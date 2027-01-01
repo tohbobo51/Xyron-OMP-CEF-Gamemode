@@ -2588,6 +2588,7 @@ public OnPlayerKeyStateChange(playerid, KEY:newkeys, KEY:oldkeys)
 #include "gamemodes/modules/rp_ems_police.inc"
 #include "gamemodes/modules/rp_vehicles.inc"
 #include "gamemodes/modules/copygm_mappings.inc"
+#include "gamemodes/modules/rp_aurion.inc"
 
 public OnGameModeInit()
 {
@@ -2684,6 +2685,7 @@ public OnGameModeInit()
     gAcTimer = SetTimer("OnServerAntiCheatTick", 3000, true);
     gBackupTimer = SetTimer("OnAutoBackupTick", 900000, true);
     SetTimer("OnPlayerRpSecondTick", 1000, true);
+    SetTimer("AurionSecondTick", 1000, true);
     SetWorldTime(GetWibHour());
     SetWeather(gCurrentWeatherId);
     return 1;
@@ -2753,6 +2755,7 @@ public OnPlayerConnect(playerid)
     pGender[playerid] = 0; pApkVer[playerid] = 1; pAuthCefSent[playerid] = false;
     pDowned[playerid] = false; pDownedSec[playerid] = 0;
     ResetPlayerWounds(playerid);
+    ResetAurionPlayerState(playerid);
     pCuffed[playerid] = false; pJailSec[playerid] = 0;
     pFrozen[playerid] = false; pSpecTarget[playerid] = INVALID_PLAYER_ID;
     pHasSim[playerid] = false; pSimExpireTs[playerid] = 0; pHasIllegalItem[playerid] = false;
@@ -2846,6 +2849,7 @@ public OnPlayerDisconnect(playerid, reason)
         DestroyVehicle(PlayerData[playerid][pPersonalVeh]);
         PlayerData[playerid][pPersonalVeh] = INVALID_VEHICLE_ID;
     }
+    CleanupAurionPlayer(playerid);
     return 1;
 }
 
@@ -3897,6 +3901,11 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs)
                     SyncPlayerInventoryCef(playerid);
                     SyncPlayerInventoryCef(target);
                 }
+                case EV_AURION_ACTION:   HandleAurionActionPacket(playerid, json);
+                case EV_GARAGE_SYNC:     HandlePhoneGaragePacket(playerid, json);
+                case EV_CRYPTO_ACTION:   HandlePhoneCryptoPacket(playerid, json);
+                case EV_INVOICE_ACTION:  HandlePhoneInvoicePacket(playerid, json);
+                case EV_DARKCHAT_ACTION: HandlePhoneDarkChatPacket(playerid, json);
             }
         }
         return 1;
@@ -4301,6 +4310,7 @@ public OnPlayerCommandText(playerid, cmdtext[])
 
     // ---- Bantuan & Statistik ----
     if (HandleAdminModCommands(playerid, cmd, params)) return 1;
+    if (HandleAurionCommands(playerid, cmd, params)) return 1;
     if (HandleEmsPoliceCrimeCommands(playerid, cmd, params)) return 1;
     if (HandleVehicleRpCommands(playerid, cmd, params)) return 1;
     if (!strcmp(cmd, "/help", true))
@@ -4329,7 +4339,7 @@ public OnPlayerCommandText(playerid, cmdtext[])
             return 1;
         }
         if (!strcmp(params, "inv", true))      { SyncPlayerInventoryCef(playerid); SyncNearbyPlayersCef(playerid); SendOpenUi(playerid, "inventory"); return 1; }
-        if (!strcmp(params, "phone", true))    { SyncPlayerPhoneCef(playerid); SyncPlayerBankCef(playerid); SyncTwitFeedCef(playerid); SyncTaxiStateCef(playerid); SyncNearbyPlayersCef(playerid); SendOpenUi(playerid, "phone"); return 1; }
+        if (!strcmp(params, "phone", true))    { SyncPlayerPhoneCef(playerid); SyncPlayerBankCef(playerid); SyncTwitFeedCef(playerid); SyncTaxiStateCef(playerid); SyncNearbyPlayersCef(playerid); SyncPhoneGarageCef(playerid); SyncPhoneCryptoCef(playerid); SyncPhoneInvoiceCef(playerid); SyncPhoneDarkChatCef(playerid); SendOpenUi(playerid, "phone"); return 1; }
         if (!strcmp(params, "fashion", true))  { ShowPlayerDialog(playerid, DLG_FASHION_MENU, DIALOG_STYLE_LIST, "Fashion & Aksesoris", "Topi Keren\nKacamata Hitam\nTas Ransel\nLepas Aksesoris", "Pakai", "Tutup"); return 1; }
         if (!strcmp(params, "doc", true))      { ShowDocumentCard(playerid, playerid, 0); return 1; }
         if (!strcmp(params, "kta_see", true))  { ShowDocumentCard(playerid, playerid, 1); return 1; }
