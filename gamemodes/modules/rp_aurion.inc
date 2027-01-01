@@ -147,7 +147,7 @@ stock SendAurionUpdate(playerid, const uiName[], const extraJson[])
 // =====================================================================
 stock SyncPhoneGarageCef(playerid)
 {
-    new json[1800], item[256], mName[32], gName[40], cnt = 0;
+    new json[1800], item[256], mName[32], gkLabel[40], cnt = 0;
     new sLock[8], sSto[8], sIns[8], sImp[8];
     format(json, sizeof(json), "{\"cars\":[");
     for (new s = 0; s < MAX_VEH_PER_PLAYER; s++)
@@ -155,8 +155,8 @@ stock SyncPhoneGarageCef(playerid)
         if (!gPlayerVeh[playerid][s][pvExists]) continue;
         GetVehicleModelLabel(gPlayerVeh[playerid][s][pvModel], mName, sizeof(mName));
         new gSlot = FindGarkotSlotByDbId(gPlayerVeh[playerid][s][pvGarkotId]);
-        if (gSlot != -1) format(gName, sizeof(gName), "%s", gGarkots[gSlot][gkName]);
-        else format(gName, sizeof(gName), "Parkir Umum");
+        if (gSlot != -1) format(gkLabel, sizeof(gkLabel), "%s", gGarkots[gSlot][gkName]);
+        else format(gkLabel, sizeof(gkLabel), "Parkir Umum");
         new liveVid = gPlayerVeh[playerid][s][pvVehId];
         new fuel = gPlayerVeh[playerid][s][pvFuel];
         new Float:hp = gPlayerVeh[playerid][s][pvHealth];
@@ -175,7 +175,7 @@ stock SyncPhoneGarageCef(playerid)
         format(item, sizeof(item),
             "{\"slot\":%d,\"model\":%d,\"name\":\"%s\",\"plate\":\"%s\",\"fuel\":%d,\"health\":%.0f,\"locked\":%s,\"stored\":%s,\"inInsurance\":%s,\"impounded\":%s,\"garkot\":\"%s\"}",
             s, gPlayerVeh[playerid][s][pvModel], mName, gPlayerVeh[playerid][s][pvPlate],
-            fuel, hp, sLock, sSto, sIns, sImp, gName);
+            fuel, hp, sLock, sSto, sIns, sImp, gkLabel);
         if (strlen(json) + strlen(item) < sizeof(json) - 16)
         {
             strcat(json, item);
@@ -939,7 +939,7 @@ stock HandleAurionActionPacket(playerid, const json[])
         {
             new col1 = (c1 & 0xFF) % 128;
             new col2 = (c2 & 0xFF) % 128;
-            ChangeVehicleColor(vid, col1, col2);
+            ChangeVehicleColours(vid, col1, col2);
             gVehColor1[vid] = col1;
             gVehColor2[vid] = col2;
             SendClientMessage(playerid, 0x22C55EFF, "[CAT] Warna kendaraan berhasil diperbarui!");
@@ -1205,7 +1205,7 @@ stock HandleAurionActionPacket(playerid, const json[])
             new pName[32], tagTxt[48];
             GetPlayerName(playerid, pName, sizeof(pName));
             format(tagTxt, sizeof(tagTxt), "XYRON\n%s", pName);
-            SetObjectMaterialText(oid, tagTxt, 0, OBJECT_MATERIAL_SIZE_256x128, "Arial", 32, 1, 0xFF22C55E, 0x00000000, 1);
+            SetObjectMaterialText(oid, tagTxt, 0, OBJECT_MATERIAL_SIZE_256x128, "Arial", 32, true, 0xFF22C55E, 0x00000000, OBJECT_MATERIAL_TEXT_ALIGN_CENTER);
             if (gGraffitiCount < AURION_MAX_GRAFFITI) gGraffitiObjs[gGraffitiCount++] = oid;
             SendClientMessage(playerid, 0x22C55EFF, "[GRAFFITI] Karya graffiti berhasil disemprot di lokasi ini!");
         }
